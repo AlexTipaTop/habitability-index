@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Индекс обитаемости — конструктор небесных тел</title>
+<style>
+:root{
+  --void:#04060e; --deep:#0a1120; --surf:#0e1729; --surf2:#15213a;
+  --edge:rgba(122,172,255,.15); --edge2:rgba(122,172,255,.34);
+  --ink:#eaf1ff; --ink2:#9db1d8; --ink3:#64769e;
+  --life:#3ee08a; --ice:#5fb4ff; --violet:#b487ff; --cyan:#38d4ff;
+  --amber:#ffb43a; --red:#ff5f6e; --rose:#ff7ad9; --lime:#c8f24a;
+  --acc:var(--life); --accSoft:rgba(62,224,138,.13); --accLine:rgba(62,224,138,.42);
+  --ui:'Segoe UI',system-ui,-apple-system,sans-serif;
+  --mono:'Cambria Math','Consolas',monospace;
+}
+body[data-mode="moon"]{--acc:var(--ice);--accSoft:rgba(95,180,255,.13);--accLine:rgba(95,180,255,.42)}
+body[data-mode="rogue"]{--acc:var(--violet);--accSoft:rgba(180,135,255,.13);--accLine:rgba(180,135,255,.42)}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--void);color:var(--ink);font-family:var(--ui);overflow:hidden}
+::selection{background:var(--acc);color:#04121a}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:rgba(255,255,255,.035);border-radius:7px}
+*::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--acc),var(--cyan));border-radius:7px;border:2px solid var(--surf)}
+*::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,var(--cyan),var(--rose))}
+*{scrollbar-width:thin;scrollbar-color:var(--acc) rgba(255,255,255,.05)}
+
+#bg{position:fixed;inset:0;z-index:0}
+#scene{position:fixed;inset:0;z-index:1;cursor:grab;touch-action:none}
+#scene:active{cursor:grabbing}
+.grain{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:.04;mix-blend-mode:overlay;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23f)'/%3E%3C/svg%3E")}
+
+header{position:fixed;inset:0 0 auto 0;z-index:60;display:flex;align-items:center;gap:12px;
+ padding:9px 16px;background:rgba(4,8,16,.92);backdrop-filter:blur(16px);border-bottom:1px solid var(--edge)}
+.logo{display:flex;align-items:center;gap:10px;min-width:0}
+.logo .dot{width:30px;height:30px;border-radius:50%;flex:none;position:relative;
+ background:radial-gradient(circle at 33% 28%,#fff,var(--acc) 42%,#06281c 84%);
+ box-shadow:0 0 16px var(--accLine),inset -4px -5px 10px rgba(0,0,0,.5);transition:.4s}
+.logo .dot::after{content:'';position:absolute;inset:-6px;border:1px solid var(--accLine);border-radius:50%;transform:rotate(-20deg) scaleY(.42)}
+.logo h1{font-size:13.5px;font-weight:700;white-space:nowrap}
+.logo small{display:block;font-size:9px;color:var(--ink3);letter-spacing:.9px;text-transform:uppercase}
+.tabs{display:flex;gap:5px;margin:0 auto}
+.tab{display:flex;align-items:center;gap:7px;padding:8px 15px;border-radius:11px;cursor:pointer;
+ border:1px solid transparent;background:none;color:var(--ink2);font-family:var(--ui);font-size:12.5px;font-weight:700;transition:.22s;white-space:nowrap}
+.tab:hover{color:var(--ink);background:rgba(255,255,255,.04)}
+.tab.on{color:var(--tc);background:color-mix(in srgb,var(--tc) 13%,transparent);border-color:color-mix(in srgb,var(--tc) 45%,transparent);
+ box-shadow:0 0 16px color-mix(in srgb,var(--tc) 22%,transparent)}
+.tab i{font-style:normal;font-size:14px}
+.objChip{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:11px;font-size:11.5px;font-weight:600;
+ background:rgba(255,255,255,.035);border:1px solid var(--edge);color:var(--ink2);white-space:nowrap;max-width:190px}
+.objChip i{font-style:normal;color:var(--acc);font-size:9px}
+.objChip span{overflow:hidden;text-overflow:ellipsis}
+.hio{display:flex;align-items:center;gap:8px;padding:6px 13px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid var(--edge)}
+.hio span{font-size:10px;color:var(--ink3);letter-spacing:.6px;text-transform:uppercase}
+.hio b{font-size:17px;font-family:var(--mono);color:var(--acc);min-width:30px;text-align:right}
+
+.panel{position:fixed;top:52px;bottom:0;width:332px;z-index:40;background:rgba(10,16,30,.95);backdrop-filter:blur(18px);
+ overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 26px;transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+#left{left:0;border-right:1px solid var(--edge)}
+#right{right:0;width:302px;border-left:1px solid var(--edge)}
+.grp{margin-bottom:13px;padding:11px 12px;border-radius:13px;background:rgba(255,255,255,.028);border:1px solid var(--edge)}
+.grp h4{font-size:10px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:var(--acc);margin-bottom:9px;display:flex;align-items:center;gap:7px}
+.grp h4::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--accLine),transparent)}
+.row{margin-bottom:9px}.row:last-child{margin-bottom:0}
+.row label{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;color:var(--ink2);margin-bottom:4px;gap:8px}
+.row label b{font-family:var(--mono);font-size:11.5px;color:var(--ink);font-weight:600}
+.slide{display:flex;align-items:center;gap:8px}
+.slide input[type=range]{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:4px;border-radius:3px;outline:none;cursor:pointer;
+ background:linear-gradient(90deg,var(--acc),color-mix(in srgb,var(--acc) 25%,rgba(255,255,255,.08)))}
+.slide input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#f2f8ff;
+ border:2px solid var(--acc);box-shadow:0 0 8px var(--accLine);cursor:pointer;transition:transform .15s}
+.slide input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
+.slide input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#f2f8ff;border:2px solid var(--acc);cursor:pointer}
+.slide input[type=number]{width:72px;flex:none;padding:4px 5px;border-radius:7px;background:rgba(0,0,0,.4);border:1px solid var(--edge2);
+ color:var(--ink);font-family:var(--mono);font-size:11px;text-align:center;outline:none}
+.slide input[type=number]:focus{border-color:var(--acc);box-shadow:0 0 0 2px var(--accSoft)}
+.slide input[type=number]::-webkit-outer-spin-button,.slide input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.slide input[type=number]{-moz-appearance:textfield}
+select{width:100%;padding:7px 9px;border-radius:9px;background:var(--surf2);color:var(--ink);border:1px solid var(--edge2);
+ font-family:var(--ui);font-size:12px;cursor:pointer;outline:none;margin-bottom:2px}
+select:focus{border-color:var(--acc)}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:7px 9px;border-radius:9px;cursor:pointer;
+ background:rgba(0,0,0,.25);border:1px solid var(--edge);margin-bottom:7px;transition:.18s;user-select:none}
+.sw:hover{border-color:var(--edge2)}
+.sw span{font-size:11px;color:var(--ink2)}
+.sw input{display:none}
+.tr{position:relative;width:34px;height:18px;border-radius:18px;background:rgba(255,255,255,.12);border:1px solid var(--edge2);flex:none;transition:.2s}
+.tr::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--ink3);transition:.2s}
+.sw input:checked+.tr{background:var(--acc);border-color:transparent}
+.sw input:checked+.tr::after{transform:translateX(16px);background:#04140c}
+.gases{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.gas{background:rgba(0,0,0,.28);border:1px solid var(--edge);border-radius:8px;padding:5px 7px}
+.gas label{display:flex;justify-content:space-between;font-size:9.5px;color:var(--ink2);margin-bottom:3px}
+.gas label b{font-family:var(--mono);color:var(--acc);font-size:10px}
+.gas input{width:100%;-webkit-appearance:none;appearance:none;height:3px;border-radius:2px;background:rgba(255,255,255,.12);outline:none;cursor:pointer}
+.gas input::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:10px;border-radius:50%;background:var(--acc);cursor:pointer}
+.gas input::-moz-range-thumb{width:9px;height:9px;border-radius:50%;background:var(--acc);border:none;cursor:pointer}
+.presets{display:flex;flex-wrap:wrap;gap:5px}
+.pre{padding:6px 10px;border-radius:9px;border:1px solid var(--edge2);background:rgba(255,255,255,.035);color:var(--ink2);
+ font-family:var(--ui);font-size:11px;font-weight:600;cursor:pointer;transition:.18s}
+.pre:hover{color:var(--acc);border-color:var(--acc);background:var(--accSoft);transform:translateY(-1px)}
+.pre.on{color:var(--acc);border-color:var(--acc);background:var(--accSoft)}
+.hint{font-size:10px;color:var(--ink3);line-height:1.5;margin-top:8px;padding-top:8px;border-top:1px dashed var(--edge)}
+
+.io{padding:16px;border-radius:15px;text-align:center;position:relative;overflow:hidden;margin-bottom:12px;
+ background:linear-gradient(150deg,var(--accSoft),rgba(255,255,255,.02));border:1px solid var(--accLine)}
+.io .ring{position:relative;width:118px;height:118px;margin:0 auto 8px}
+.io svg{transform:rotate(-90deg)}
+.io .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.io .num b{font-size:38px;font-weight:800;font-family:var(--mono);line-height:1;color:var(--acc);text-shadow:0 0 22px var(--accLine)}
+.io .num span{font-size:9px;color:var(--ink3);letter-spacing:1.2px;text-transform:uppercase;margin-top:3px}
+.io .verdict{font-size:12px;color:var(--ink2);line-height:1.5}
+.io .verdict b{color:var(--ink)}
+.cond{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.cd{display:flex;align-items:center;gap:9px;padding:8px 11px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--edge);font-size:11.5px}
+.cd i{font-style:normal;font-size:14px}
+.cd .k{color:var(--ink2);flex:1}
+.cd .v{font-family:var(--mono);font-weight:700;font-size:11px;text-align:right}
+.cd.ok .v{color:var(--life)}.cd.no .v{color:var(--red)}.cd.mid .v{color:var(--amber)}
+.bd{margin-bottom:12px}
+.bd h5{font-size:10px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--ink3);margin-bottom:8px}
+.brow{display:flex;align-items:center;gap:8px;margin-bottom:5px;font-size:10.5px}
+.brow .n{width:112px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brow .bar{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.07);overflow:hidden}
+.brow .bar i{display:block;height:100%;border-radius:3px;background:var(--bc);box-shadow:0 0 7px var(--bc);transition:width .35s}
+.brow .v{width:32px;text-align:right;font-family:var(--mono);color:var(--ink);font-size:10px}
+.phys{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ph{padding:7px 9px;border-radius:9px;background:rgba(255,255,255,.03);border:1px solid var(--edge)}
+.ph.hot{border-color:rgba(255,95,110,.35);background:rgba(255,95,110,.07)}
+.ph.cold{border-color:rgba(95,180,255,.35);background:rgba(95,180,255,.07)}
+.ph.good{border-color:rgba(62,224,138,.35);background:rgba(62,224,138,.07)}
+.ph .k{font-size:9px;color:var(--ink3);letter-spacing:.4px;text-transform:uppercase}
+.ph .v{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--ink);margin-top:2px;word-break:break-word}
+.ph.hot .v{color:#ff9aa4}.ph.cold .v{color:#a9d4ff}.ph.good .v{color:#8dffc4}
+
+.zoom{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:45;display:flex;gap:6px;align-items:center;
+ padding:6px 9px;border-radius:12px;background:rgba(8,13,26,.9);border:1px solid var(--edge);backdrop-filter:blur(12px);transition:opacity .25s}
+.zoom button{width:30px;height:30px;border-radius:8px;border:1px solid var(--edge2);background:rgba(255,255,255,.04);color:var(--ink);
+ font-size:14px;cursor:pointer;transition:.15s;font-family:var(--ui)}
+.zoom button:hover{border-color:var(--acc);color:var(--acc)}
+.zoom .note{font-size:9.5px;color:var(--ink3);padding:0 6px;white-space:nowrap;font-family:var(--mono)}
+.mob{display:none;position:fixed;z-index:55;top:60px;padding:9px 12px;border-radius:11px;border:1px solid var(--edge2);
+ background:rgba(8,13,26,.94);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(10px)}
+#mobL{left:10px}#mobR{right:10px}
+.scrim{display:none;position:fixed;inset:0;z-index:35;background:rgba(2,5,12,.6)}
+.toast{position:fixed;bottom:62px;left:50%;transform:translate(-50%,90px);z-index:120;padding:10px 18px;border-radius:12px;
+ background:#0c1730;border:1px solid var(--accLine);font-size:12.5px;font-weight:600;opacity:0;transition:.3s;pointer-events:none;
+ box-shadow:0 12px 36px rgba(0,0,0,.55);max-width:90vw;text-align:center}
+.toast.show{transform:translate(-50%,0);opacity:1}
+@media(max-width:1240px){#left{width:306px}#right{width:282px}.objChip{display:none}}
+@media(max-width:900px){
+ .panel{top:auto;bottom:0;height:60vh;width:100%!important;border:none;border-top:1px solid var(--edge2);transform:translateY(102%)}
+ .panel.open{transform:translateY(0)}
+ .mob{display:block}.scrim.on{display:block}
+ body.sheet-open .zoom{opacity:0;pointer-events:none}
+ .logo small{display:none}.logo h1{font-size:12px}
+ .tabs{margin:0;gap:3px}.tab{padding:7px 9px;font-size:11px}.tab i{font-size:12px}
+ .hio{display:none}
+ .zoom{bottom:16px}.zoom .note{display:none}
+ header{padding:8px 10px;gap:8px}
+}
+@media(max-width:480px){.tab span{display:none}.tab{padding:8px 12px}.tab i{font-size:16px}}
+</style>
+</head>
+<body data-mode="planet">
+<canvas id="bg"></canvas>
+<canvas id="scene"></canvas>
+<div class="grain"></div>
+
+<header>
+  <div class="logo"><div class="dot"></div>
+    <div><h1>Индекс обитаемости</h1><small>конструктор · модель 2.0</small></div>
+  </div>
+  <div class="tabs">
+    <button class="tab on" data-m="planet" style="--tc:var(--life)"><i>🪐</i><span>Планета у звезды</span></button>
+    <button class="tab" data-m="moon" style="--tc:var(--ice)"><i>🌙</i><span>Спутник планеты</span></button>
+    <button class="tab" data-m="rogue" style="--tc:var(--violet)"><i>🌑</i><span>Планета-сирота</span></button>
+  </div>
+  <div class="objChip"><i>◆</i><span id="objName">Земля</span></div>
+  <div class="hio"><span>ИО</span><b id="hIo">—</b></div>
+</header>
+
+<button class="mob" id="mobL">⚙ Параметры</button>
+<button class="mob" id="mobR">📊 Результат</button>
+<div class="scrim" id="scrim"></div>
+
+<div class="panel" id="left"></div>
+
+<div class="panel" id="right">
+  <div class="io">
+    <div class="ring">
+      <svg width="118" height="118" viewBox="0 0 118 118">
+        <circle cx="59" cy="59" r="52" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="7"/>
+        <circle id="ringFg" cx="59" cy="59" r="52" fill="none" stroke="var(--acc)" stroke-width="7" stroke-linecap="round"
+          stroke-dasharray="326.7" stroke-dashoffset="326.7" style="transition:stroke-dashoffset .45s,stroke .3s"/>
+      </svg>
+      <div class="num"><b id="ioNum">—</b><span>из 100</span></div>
+    </div>
+    <div class="verdict" id="verdict"></div>
+  </div>
+  <div class="cond" id="cond"></div>
+  <div class="bd"><h5>Вклад критериев</h5><div id="bdRows"></div></div>
+  <div class="phys" id="phys"></div>
+</div>
+
+<div class="zoom">
+  <button id="zOut" aria-label="Отдалить">−</button>
+  <button id="zReset" aria-label="Сброс камеры">⟲</button>
+  <button id="zIn" aria-label="Приблизить">+</button>
+  <span class="note" id="scaleNote">масштаб</span>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* ===== СПРАВОЧНИКИ ===== */
+const STAR={M:{c:'#ff5533',g:'#ff9a55',life:1000,score:65,lo:.08,hi:.5,flare:1},
+K:{c:'#ff9a3c',g:'#ffc060',life:30,score:90,lo:.5,hi:.8},G:{c:'#ffd75e',g:'#fff0a0',life:10,score:100,lo:.8,hi:1.2},
+F:{c:'#fff4d0',g:'#fffbe8',life:3,score:75,lo:1.2,hi:1.6},A:{c:'#eaf2ff',g:'#ffffff',life:.5,score:50,lo:1.6,hi:3.2},
+B:{c:'#bcd8ff',g:'#e0f0ff',life:.05,score:25,lo:3.2,hi:16},O:{c:'#9cc4ff',g:'#cfe4ff',life:.005,score:10,lo:16,hi:50}};
+const STAR_NAME={M:'Красный карлик M',K:'Оранжевый карлик K',G:'Жёлтый карлик G',F:'Жёлто-белый F',A:'Белый A',B:'Голубовато-белый B',O:'Голубой гигант O'};
+const ALB={rocky:.30,ocean:.30,desert:.25,ice:.67,gas:.50,superearth:.30};
+const GHW={N2:0,O2:0,CO2:1,CH4:25,H2:.6,He:0,H2O:1.5};
+const HOST={jupiter:{n:'Юпитер',mass:318,rad:11,dist:5.2,radBase:5400,type:'gas'},
+saturn:{n:'Сатурн',mass:95,rad:9.1,dist:9.5,radBase:10,type:'gas'},
+uranus:{n:'Уран',mass:14.5,rad:4,dist:19.2,radBase:1,type:'ice'},
+neptune:{n:'Нептун',mass:17,rad:3.9,dist:30,radBase:1,type:'ice'},
+earth:{n:'Земля',mass:1,rad:1,dist:1,radBase:.5,type:'rocky'},
+mars:{n:'Марс',mass:.107,rad:.53,dist:1.52,radBase:.2,type:'rocky'}};
+const GC=6.674e-11,ME=5.972e24,RE=6.371e6,KICE=2.5,SIG=5.67e-8,G0=9.8;
+const HUES=['#3ee08a','#38d4ff','#5fb4ff','#b487ff','#ffb43a','#ff7ad9','#c8f24a','#ff5f6e','#7ef0d0','#9db1d8'];
+const num=(v,d)=>{const x=Number(v);return isFinite(x)?x:d;};
+const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
+const sgn=v=>{const r=Math.round(num(v,0));return r===0?'0':String(r);};
+
+/* ===== СОСТОЯНИЕ ===== */
+let mode='planet',activePreset='earth';
+const P={star:'G',sm:1,type:'ocean',rad:1,mass:1,dist:1,ecc:.017,tilt:23.5,rot:24,mag:1,moon:1,
+ atm:true,pres:1,g:{N2:78,O2:21,CO2:.04,CH4:0,H2:0,H2O:1}};
+const M={star:'G',sm:1,sun:5.2,host:'jupiter',hMass:318,hRad:11,hRadBase:5400,
+ dist:671,ecc:.009,k2q:.003,res:true,intHeat:0,type:'ice',rad:.245,mass:.008,mag:.1,ice:20,anti:true,
+ atm:true,pres:.0001,g:{N2:0,O2:100,CO2:0,CH4:0,H2:0,H2O:0}};
+const R={type:'rocky',rad:1,mass:1,age:5,mag:0,radio:40,geo:0,tidal:0,hasMoon:false,
+ atm:true,pres:1,h2:false,g:{N2:78,H2:0,CO2:0,He:0},ice:60,anti:false};
+const cam={z:1,ox:0,oy:0,drag:false,lx:0,ly:0};
+let anim=0,anom=0,cache=null,Kcur=0;
+
+/* ===== ФИЗИКА ===== */
+const lum=(m,t)=>t==='M'?0.000525*Math.pow(Math.max(num(m,.01),.01)/.09,2.8):Math.pow(Math.max(num(m,.01),.01),3.5);
+function hz(L,t,m){let i=Math.sqrt(L/1.1),o=Math.sqrt(L/.53);
+ if(t==='M'){const s=m<=.2?1:m>=.5?0:1-(m-.2)/.3;i*=1+.15*s;o*=1+.5*s;}return{i,o};}
+function norm(g){const t=Object.values(g).reduce((a,b)=>a+num(b,0),0);if(!t)return{...g};const n={};for(const k in g)n[k]=num(g[k],0)/t*100;return n;}
+function albedo(type,p,g){const n=norm(g);if((n.CO2||0)>50&&p>10)return .77;if((n.CH4||0)>1&&(n.O2||0)<1&&p>.5)return .30;return ALB[type]||.3;}
+function gh(p,g){if(!(p>0))return 0;const n=norm(g);let s=0;for(const k in GHW)s+=(n[k]||0)/100*GHW[k];
+ let v=25*Math.log2(1+p*s*100);v*=p<1?Math.pow(p,.3):Math.pow(p,.095);
+ if((n.CH4||0)>1&&(n.O2||0)<1)v=Math.min(v,25);if((n.H2||0)+(n.He||0)>50)v=Math.min(v,40);return isFinite(v)?v:0;}
+function tsurf(L,d,atm,p,g,type){const A=albedo(type,p,g);
+ const eq=278.6*Math.pow(Math.max(L,1e-6),.25)/Math.sqrt(Math.max(num(d,.01),.01))*Math.pow(1-A,.25)-273.15;
+ if(type==='gas')return Math.round(eq+25);return Math.round(eq+(atm?gh(p,g):0));}
+function host(){return M.host==='custom'?{n:'свой хозяин',mass:M.hMass,rad:M.hRad,radBase:M.hRadBase,type:'gas'}:HOST[M.host];}
+function tidal(){const h=host();if(!h||!(h.mass>0))return 0;
+ const Mp=h.mass*ME,Rs=Math.max(M.rad,.001)*RE,a=Math.max(M.dist,1)*1e6;
+ const n=Math.sqrt(GC*Mp/(a*a*a)),e=M.res?M.ecc:M.ecc*.3;
+ const H=10.5*M.k2q*GC*Mp*Mp*n*Math.pow(Rs,5)*e*e/Math.pow(a,6);
+ const F=H/(4*Math.PI*Rs*Rs)*1000;return isFinite(F)?Math.min(5000,Math.max(0,F)):0;}
+const moonHeat=()=>tidal()+M.intHeat;
+function iceOcean(TsC,Fmw,iceKm,anti){if(!(iceKm>0)||!(Fmw>0))return{ok:false,Tbase:null,Tsub:null};
+ const Tb=(TsC+273.15)+(Fmw/1000)*(iceKm*1000)/KICE;
+ return{ok:Tb>=(anti?250:265),Tbase:Math.round(Tb),Tsub:Math.round(Math.min(Tb,278)-273.15)};}
+function inventory(type,g){const n=norm(g);
+ if(type==='ocean'||type==='ice')return true;
+ if(type==='rocky'||type==='superearth')return (n.H2O||0)>.01||(n.CO2||0)>.01;
+ return false;}
+function roguePhys(){const F=R.radio+R.geo+R.tidal+(R.hasMoon?20:0);
+ const Ti=Math.pow(Math.max(F/1000,1e-9)/SIG,.25);let Gf=1;
+ if(R.atm&&R.pres>0){const n=norm(R.g);const h2=(n.H2+n.He)>50||R.h2;
+  Gf=1+(h2?Math.min(9,1.5*Math.log10(1+R.pres)):Math.min(2.5,.8*Math.log10(1+R.pres)));}
+ const Ts=Math.round(Math.max(3,Ti*Gf)-273.15);
+ const surf=R.atm&&R.pres>=.006&&Ts>0&&Ts<100&&R.type!=='desert';
+ const io=iceOcean(Ts,F,R.ice,R.anti);const ocean=surf||io.ok;
+ return{F,Ts,ocean,sub:io.ok&&!surf,Tsub:ocean?(surf?Math.min(Ts,25):io.Tsub):null,Tbase:io.Tbase,Gf};}
+function rawTs(){const t=mode==='planet'?P.star:M.star,m=mode==='planet'?P.sm:M.sm;
+ const L=lum(m,t),d=mode==='planet'?P.dist:M.sun;
+ return{Ts:tsurf(L,d,mode==='planet'?P.atm:M.atm,mode==='planet'?P.pres:M.pres,mode==='planet'?P.g:M.g,mode==='planet'?P.type:M.type),L,t,m,d};}
+function oceanState(){
+ if(mode==='rogue'){const rp=roguePhys();return{ocean:rp.ocean,sub:rp.sub,Tsub:rp.Tsub};}
+ if(mode==='planet'){
+  if(!inventory(P.type,P.g))return{ocean:false,sub:false,Tsub:null};
+  if(!P.atm||P.pres<.006)return{ocean:false,sub:false,Tsub:null};
+  const Ts=rawTs().Ts;if(Ts<=-2||Ts>=100)return{ocean:false,sub:false,Tsub:null};
+  return{ocean:true,sub:false,Tsub:null};}
+ if(!inventory(M.type,M.g))return{ocean:false,sub:false,Tsub:null};
+ const Ts=rawTs().Ts,F=moonHeat();
+ if(M.type==='ice'||M.ice>0){const io=iceOcean(Ts,F,M.ice,M.anti);if(io.ok)return{ocean:true,sub:true,Tsub:io.Tsub};}
+ if(M.atm&&M.pres>=.006&&Ts>-2&&Ts<100)return{ocean:true,sub:false,Tsub:null};
+ return{ocean:false,sub:false,Tsub:null};}
+function dose(){
+ if(mode==='rogue'){let r=1.5;if(R.atm)r*=Math.max(.1,1/(1+R.pres*.8));if(R.mag>=.5)r*=.6;return r;}
+ if(mode==='planet'){const ins=lum(P.sm,P.star)/Math.max(P.dist*P.dist,1e-6);
+  let r=(P.star==='M'?1:.3)*Math.sqrt(Math.max(ins,.001));
+  if(P.star==='M'&&P.mag<.3)r*=20;if(P.mag>=.5)r*=.4;if(P.atm&&P.pres>.5)r*=.5;return r;}
+ const h=host();if(!h||!(h.radBase>0))return 0;const d=Math.max(50,M.dist);
+ let r=h.radBase*Math.pow(671/d,4)*Math.exp(-Math.max(0,d-700)/250);
+ r*=(h.type==='gas'||h.type==='ice')?1.2:.5;r/=(1+Math.log10(1+M.mag*10));return Math.min(r,h.radBase*100);}
+function organics(st,Ts,dz){
+ const g=mode==='planet'?P.g:mode==='moon'?M.g:R.g;const n=norm(g);
+ const type=mode==='planet'?P.type:mode==='moon'?M.type:R.type;
+ const C=(n.CO2||0)>.01||(n.CH4||0)>.01||type==='ocean'||type==='ice';
+ const H=(n.H2O||0)>.01||(n.CH4||0)>.01||(n.H2||0)>.1||type==='ocean'||type==='ice';
+ let v=(C?50:0)+(H?50:0);
+ v*=st.ocean?1:.3;v*=(mode==='moon'&&moonHeat()<1)?.4:1;
+ v*=Ts>200?.2:Ts>100?.5:1;v*=(dz>1000&&!(st.ocean&&st.sub))?.3:1;
+ return Math.round(v);}
+function chemScore(org){
+ const g=mode==='planet'?P.g:mode==='moon'?M.g:R.g;const n=norm(g);
+ const co2=n.CO2||0,o2=n.O2||0,ch4=n.CH4||0,h2=(n.H2||0)+(n.He||0);
+ const atm=mode==='planet'?P.atm:mode==='moon'?M.atm:R.atm;
+ if(!atm)return org>30?45:20;
+ if(h2>80)return 15;if(co2>50)return 20;
+ const p=mode==='planet'?P.pres:mode==='moon'?M.pres:R.pres;const pp=o2/100*p;
+ if(pp>=.13&&pp<=.35)return 100;if(pp>.35&&pp<=.5)return 70;if(pp>.5)return 30;
+ if(co2>=1&&co2<=10)return 85;if(ch4>=.1&&ch4<=5)return org>30?85:70;
+ if(co2>.01)return org>30?70:55;return org>30?60:35;}
+const magScore=s=>s<=0?0:s<.01?20:s<.1?50:s<.5?80:100;
+const densPen=(m,r)=>{const d=m/Math.pow(Math.max(r,.001),3);return(d<.15||d>5)?10:0;};
+function stability(){let v=100;const t=P.tilt>90?180-P.tilt:P.tilt;
+ if(t>60)v-=40;else if(t>45)v-=25;else if(t>30)v-=10;
+ if(P.ecc>.2)v-=Math.round((P.ecc-.2)*100);
+ if(P.moon<.65&&t>15)v-=15;
+ if(P.rot>500)v-=15;else if(P.rot>200&&P.atm&&P.pres<.1)v-=25;
+ if(P.rot<5)v-=15;return Math.max(0,v);}
+const tempScore=T=>T>=0&&T<=30?100:T>=-15&&T<=50?80:T>=-30&&T<=70?60:T>=-50&&T<=100?40:T>=-100&&T<=150?20:5;
+const pressScore=(p,atm)=>!atm?0:p>=.5&&p<=3?100:(p>=.1&&p<.5)||(p>3&&p<=10)?70:(p>=.01&&p<.1)||(p>10&&p<=50)?40:15;
+function ppScore(){const atm=mode==='planet'?P.atm:M.atm;if(!atm)return 0;
+ const p=mode==='planet'?P.pres:M.pres;const n=norm(mode==='planet'?P.g:M.g);const pp=(n.O2||0)/100*p;
+ return pp>=.13&&pp<=.35?100:pp>=.05&&pp<=.5?70:pp>.5?30:pp>.001?40:20;}
+const gravScore=g=>g>=.8&&g<=1.3?100:g>=.5&&g<.8||g>1.3&&g<=1.8?85:g>=.25&&g<.5||g>1.8&&g<=2.5?70:g>=.1&&g<.25?40:15;
+function orbitScore(d,h){if(d>=h.i&&d<=h.o){const pos=(d-h.i)/Math.max(h.o-h.i,1e-9);return(pos<.05||pos>.95)?85:100;}
+ const dd=d<h.i?h.i-d:d-h.o,rel=dd/Math.max((h.i+h.o)/2,1e-9);return rel<.3?50:rel<.6?30:rel<1?15:5;}
+
+function calcIO(){
+ const type=mode==='planet'?P.type:mode==='moon'?M.type:R.type;
+ const gg=mode==='planet'?P.mass/Math.pow(Math.max(P.rad,.001),2)*G0
+        :mode==='moon'?M.mass/Math.pow(Math.max(M.rad,.001),2)*G0
+        :R.mass/Math.pow(Math.max(R.rad,.001),2)*G0;
+ if(type==='gas')return{io:0,sc:[],Ts:null,Tsub:null,ocean:false,sub:false,pen:0,bon:0,K:1,gate:null,gas:true,org:0,dz:0,
+   phys:{Ts:null,Tsub:null,hz:null,ins:0,g:gg,F:0,pp:0,inHZ:false,side:0}};
+ const st=oceanState();const dz=dose();
+ const Ts=mode==='rogue'?roguePhys().Ts:rawTs().Ts;
+ const org=organics(st,Ts,dz);
+ let sc=[],pen=0,bon=0,phys={};
+ if(mode==='planet'){
+  const raw=rawTs();const h=hz(raw.L,raw.t,raw.m);const ins=raw.L/Math.max(raw.d*raw.d,1e-9);
+  sc=[['Жидкая вода',.18,st.ocean?(st.sub?70:100):0],['Температура',.16,tempScore(Ts)],['Орбита и инсоляция',.14,orbitScore(P.dist,h)],
+   ['Давление',.10,pressScore(P.pres,P.atm)],['Кислород ppO₂',.10,ppScore()],['Звезда',.08,STAR[P.star].score],
+   ['Химия и органика',.06,chemScore(org)],['Магнитное поле',.06,magScore(P.mag)],['Стабильность климата',.06,stability()],
+   ['Гравитация',.06,gravScore(gg/G0)]];
+  const lockD=P.star==='M'?.02+.5*P.sm:P.star==='K'?.02+.15*P.sm:.05*Math.pow(P.sm,1/3);
+  if(P.dist<lockD)pen+=10;
+  pen+=densPen(P.mass,P.rad);
+  const lt=STAR[P.star].life;if(lt<.01)pen+=50;else if(lt<.1)pen+=30;else if(lt<1)pen+=15;else if(lt<3)pen+=5;
+  phys={Ts,Tsub:st.Tsub,hz:h,ins,g:gg,F:0,pp:(norm(P.g).O2||0)/100*(P.atm?P.pres:0),
+   inHZ:P.dist>=h.i&&P.dist<=h.o,side:P.dist<h.i?-1:(P.dist>h.o?1:0),d:P.dist};
+ }else if(mode==='moon'){
+  const raw=rawTs();const h=hz(raw.L,raw.t,raw.m);const ins=raw.L/Math.max(raw.d*raw.d,1e-9);
+  const F=moonHeat();
+  const tidalScore=F>500?5:F>200?55:F>=10?100:F>=2?70:F>=.5?45:M.intHeat>0?30:8;
+  const radScore=(st.ocean&&st.sub)?100:dz<1?100:dz<10?75:dz<100?45:dz<1000?20:5;
+  const accScore=M.ice<=0?100:M.ice<=10?90:M.ice<=25?80:M.ice<=50?65:M.ice<=100?50:M.ice<=150?35:25;
+  const sizeScore=(M.rad>=.35?100:M.rad>=.2?80:M.rad>=.1?60:M.rad>=.05?40:25)*(densPen(M.mass,M.rad)?.6:1);
+  const starScore=STAR[M.star].score*(ins>=.3?1:ins>=.1?.7:ins>=.03?.45:.25);
+  const atmScore=!M.atm?0:M.pres>=.5?100:M.pres>=.05?70:M.pres>=.001?40:20;
+  const stabScore=M.res&&M.ecc<=.1?100:M.ecc<=.05?85:M.ecc<=.15?65:35;
+  sc=[['Подлёдный океан',.22,st.ocean?(st.sub?85:100):0],['Приливной разогрев',.20,tidalScore],
+   ['Радиационная защита',.12,radScore],['Химия и органика',.10,chemScore(org)],['Доступность океана',.10,st.ocean?accScore:0],
+   ['Размер и масса',.08,sizeScore],['Звезда системы',.06,starScore],['Атмосфера',.06,atmScore],['Стабильность орбиты',.06,stabScore]];
+  if(st.ocean)bon=F>=10?10+Math.min(10,(F-10)*.2):F>=3?8:5;
+  if(!(st.ocean&&st.sub))pen+=dz>1000?20:dz>100?10:dz>10?5:0;
+  pen+=densPen(M.mass,M.rad);
+  if(M.ecc>.2)pen+=Math.round((M.ecc-.2)*40);
+  phys={Ts,Tsub:st.Tsub,hz:h,ins,g:gg,F,pp:(norm(M.g).O2||0)/100*(M.atm?M.pres:0),
+   inHZ:M.sun>=h.i&&M.sun<=h.o,side:M.sun<h.i?-1:(M.sun>h.o?1:0),d:M.sun};
+ }else{
+  const rp=roguePhys();const F=rp.F;
+  const heatScore=F>300?100:F>100?80:F>50?70:F>10?60:F>1?40:10;
+  let atmScore=0;if(R.atm){const p=R.pres;let b=p>=10&&p<=100?80:p>=1&&p<10?60:p>=.1&&p<1?40:p>100?70:10;
+   if(R.h2)b=Math.min(100,b+20);if(R.age>8&&R.mag<.1&&!R.h2)b*=.5;if(R.age>11&&R.mag<.1&&!R.h2)b*=.5;atmScore=b;}
+  const wB=st.ocean?(R.ice<=20?100:R.ice<=60?85:R.ice<=120?65:45):0;
+  const dens=R.mass/Math.pow(Math.max(R.rad,.001),3);const okM=R.mass>=.5&&R.mass<=5,okD=dens>.15&&dens<3;
+  const massScore=(okM&&okD?100:okM||okD?60:30)*(R.age>10?.8:1);
+  const accScore=R.ice<=20?100:R.ice<=60?85:R.ice<=120?65:45;
+  sc=[['Внутреннее тепло',.24,heatScore],['Подлёдный океан',.24,st.ocean?(st.sub?85:100):0],
+   ['Атмосфера-изолятор',.16,atmScore],['Масса и возраст',.12,massScore],['Химия и органика',.10,chemScore(org)],
+   ['Доступность океана',.08,st.ocean?accScore:0],['Магнитное поле',.06,magScore(R.mag)]];
+  if(st.ocean){bon=F>50?10:F>10?8:5;if(R.h2)bon+=3;}
+  pen=10;if(!R.atm)pen+=15;if(R.ice>120)pen+=10;if(R.age>10)pen+=5;if(Ts<-250)pen+=5;
+  if(!(st.ocean&&st.sub))pen+=dz>1000?20:dz>100?10:dz>10?5:0;
+  phys={Ts,Tsub:st.Tsub,hz:null,ins:0,g:gg,F,pp:0,inHZ:false,side:0,d:0};
+ }
+ let tot=sc.reduce((a,c)=>a+c[1]*c[2],0)+bon-pen;
+ let gate=null;
+ if(!st.ocean){
+  const noAtm=mode==='planet'?(!P.atm||P.pres<.006):mode==='moon'?(!M.atm||M.pres<.006):(!R.atm||R.pres<.006);
+  gate=noAtm?10:25;tot=Math.min(tot,gate);}
+ let K=1;
+ if(!st.sub){if(Ts>100)K=Math.max(0,1-(Ts-100)/150);else if(Ts<0)K=Math.max(0,1+Ts/120);}
+ const io=Math.round(clamp(tot*K,0,mode==='rogue'?80:100));
+ return{io,sc,Ts,Tsub:st.Tsub,ocean:st.ocean,sub:st.sub,pen,bon,K,gate,gas:false,phys,org,dz};
+}
+
+/* ===== ПРЕСЕТЫ ===== */
+const PRE={
+ planet:{
+  earth:{star:'G',sm:1,type:'ocean',rad:1,mass:1,dist:1,ecc:.017,tilt:23.5,rot:24,mag:1,moon:1,atm:true,pres:1,g:{N2:78,O2:21,CO2:.04,CH4:0,H2:0,H2O:1}},
+  mars:{star:'G',sm:1,type:'desert',rad:.53,mass:.107,dist:1.52,ecc:.093,tilt:25.2,rot:24.6,mag:0,moon:0,atm:true,pres:.006,g:{N2:2.8,O2:.13,CO2:95,CH4:0,H2:0,H2O:.03}},
+  venus:{star:'G',sm:1,type:'rocky',rad:.95,mass:.815,dist:.72,ecc:.007,tilt:177,rot:5832,mag:0,moon:0,atm:true,pres:92,g:{N2:3.5,O2:0,CO2:96.5,CH4:0,H2:0,H2O:0}},
+  mercury:{star:'G',sm:1,type:'rocky',rad:.38,mass:.055,dist:.39,ecc:.206,tilt:.03,rot:1408,mag:.0003,moon:0,atm:false,pres:.0001,g:{N2:100,O2:0,CO2:0,CH4:0,H2:0,H2O:0}},
+  jupiter:{star:'G',sm:1,type:'gas',rad:11,mass:318,dist:5.2,ecc:.048,tilt:3.1,rot:9.9,mag:4.3,moon:2,atm:true,pres:100,g:{N2:0,O2:0,CO2:0,CH4:.3,H2:90,H2O:0}},
+  trappist:{star:'M',sm:.09,type:'rocky',rad:.92,mass:.82,dist:.029,ecc:.005,tilt:0,rot:144,mag:.3,moon:0,atm:true,pres:1,g:{N2:75,O2:20,CO2:1,CH4:0,H2:0,H2O:3}}},
+ moon:{
+  europa:{star:'G',sm:1,sun:5.2,host:'jupiter',dist:671,ecc:.009,k2q:.003,res:true,intHeat:0,type:'ice',rad:.245,mass:.008,mag:.1,ice:20,anti:true,atm:true,pres:.0001,g:{N2:0,O2:100,CO2:0,CH4:0,H2:0,H2O:0}},
+  enceladus:{star:'G',sm:1,sun:9.5,host:'saturn',dist:238,ecc:.0047,k2q:.01,res:true,intHeat:0,type:'ice',rad:.0396,mass:.000018,mag:0,ice:25,anti:true,atm:true,pres:.0001,g:{N2:0,O2:0,CO2:0,CH4:0,H2:0,H2O:100}},
+  titan:{star:'G',sm:1,sun:9.5,host:'saturn',dist:1222,ecc:.029,k2q:.0001,res:false,intHeat:5,type:'ice',rad:.404,mass:.0225,mag:0,ice:100,anti:true,atm:true,pres:1.45,g:{N2:95,O2:0,CO2:0,CH4:5,H2:0,H2O:0}},
+  ganymede:{star:'G',sm:1,sun:5.2,host:'jupiter',dist:1070,ecc:.0013,k2q:.002,res:true,intHeat:3,type:'ice',rad:.413,mass:.0248,mag:1,ice:150,anti:true,atm:true,pres:.0001,g:{N2:0,O2:100,CO2:0,CH4:0,H2:0,H2O:0}},
+  io:{star:'G',sm:1,sun:5.2,host:'jupiter',dist:422,ecc:.0041,k2q:.015,res:true,intHeat:0,type:'rocky',rad:.286,mass:.015,mag:0,ice:0,anti:false,atm:true,pres:.001,g:{N2:0,O2:0,CO2:100,CH4:0,H2:0,H2O:0}},
+  callisto:{star:'G',sm:1,sun:5.2,host:'jupiter',dist:1883,ecc:.0074,k2q:.001,res:false,intHeat:2.5,type:'ice',rad:.378,mass:.018,mag:0,ice:180,anti:true,atm:true,pres:.00001,g:{N2:0,O2:0,CO2:100,CH4:0,H2:0,H2O:0}},
+  luna:{star:'G',sm:1,sun:1,host:'earth',dist:384,ecc:.055,k2q:.0005,res:false,intHeat:.5,type:'rocky',rad:.273,mass:.0123,mag:0,ice:0,anti:false,atm:false,pres:.0001,g:{N2:100,O2:0,CO2:0,CH4:0,H2:0,H2O:0}}},
+ rogue:{
+  ocean:{type:'ocean',rad:1.2,mass:2,age:8,mag:1,radio:10,geo:.1,tidal:0,hasMoon:false,atm:true,pres:10,h2:true,g:{N2:50,H2:40,CO2:5,He:5},ice:60,anti:false},
+  geothermal:{type:'rocky',rad:1.5,mass:3,age:1,mag:1,radio:.5,geo:50,tidal:0,hasMoon:false,atm:true,pres:5,h2:false,g:{N2:60,H2:0,CO2:35,He:5},ice:30,anti:false},
+  hydrogen:{type:'rocky',rad:1.4,mass:3,age:2,mag:1,radio:60,geo:40,tidal:0,hasMoon:false,atm:true,pres:200,h2:true,g:{N2:5,H2:90,CO2:0,He:5},ice:30,anti:true},
+  ice:{type:'ice',rad:.8,mass:.5,age:10,mag:0,radio:5,geo:0,tidal:0,hasMoon:false,atm:true,pres:.001,h2:false,g:{N2:100,H2:0,CO2:0,He:0},ice:50,anti:false},
+  rocky:{type:'rocky',rad:1,mass:1,age:5,mag:0,radio:.08,geo:0,tidal:0,hasMoon:false,atm:false,pres:.0001,h2:false,g:{N2:100,H2:0,CO2:0,He:0},ice:0,anti:false}}};
+const PRE_NAMES={planet:{earth:'Земля',mars:'Марс',venus:'Венера',mercury:'Меркурий',jupiter:'Юпитер',trappist:'TRAPPIST-1e'},
+ moon:{europa:'Европа',enceladus:'Энцелад',titan:'Титан',ganymede:'Ганимед',io:'Ио',callisto:'Каллисто',luna:'Луна'},
+ rogue:{ocean:'Океаническая',geothermal:'Геотермальная',hydrogen:'Водородная',ice:'Ледяная',rocky:'Каменистая'}};
+function restore(o,s){for(const k in s)o[k]=(s[k]&&typeof s[k]==='object')?{...s[k]}:s[k];}
+function applyPreset(m,key){restore(m==='planet'?P:m==='moon'?M:R,PRE[m][key]);
+ if(m==='moon'&&HOST[M.host]){const h=HOST[M.host];M.hMass=h.mass;M.hRad=h.rad;M.hRadBase=h.radBase;}}
+
+/* ===== ПОЛЯ ===== */
+const $=id=>document.getElementById(id);
+const left=$('left');
+const fmt=(v,d)=>{const x=Number(v);return isFinite(x)?x.toFixed(d).replace('.',','):'—';};
+const dToS=d=>clamp(Math.round((Math.log10(Math.max(num(d,.01),.01))+2)/5*100),0,100);
+const sToD=v=>Math.pow(10,v/100*5-2);
+const pToS=p=>clamp(Math.round((Math.log10(Math.max(num(p,.0001),.0001))+4)/6*100),0,100);
+const sToP=v=>Math.pow(10,v/100*6-4);
+const rToS=r=>clamp(Math.round(Math.log10(Math.max(num(r,1),1))/4*100),0,100);
+const sToR=v=>Math.pow(10,v/100*4);
+const mToS=m=>m<=0?0:clamp(Math.round(50+25*Math.log10(Math.max(m,.01))),0,100);
+const sToM=v=>v<=0?0:Math.pow(10,(v-50)/25);
+let F={};
+function reg(key,o){F[key]=o;return key;}
+function val(x){return typeof x==='function'?x():x;}
+function row(key,label){
+ const f=F[key],v=f.get(),log=!!f.toSlider;
+ const mn=log?0:val(f.lo),mx=log?100:val(f.hi),st=log?1:(f.step||.01);
+ const sv=log?f.toSlider(v):v;
+ return '<div class="row"><label>'+label+' <b data-v="'+key+'">'+f.fmt(v)+'</b></label><div class="slide">'+
+  '<input type="range" data-k="'+key+'" min="'+mn+'" max="'+mx+'" step="'+st+'" value="'+sv+'">'+
+  '<input type="number" data-k="'+key+'" data-num="1" step="any" value="'+(+v.toFixed(6))+'"></div></div>';}
+function selRow(key,label,opts){
+ return '<div class="row"><label>'+label+'</label><select data-k="'+key+'">'+
+  opts.map(o=>'<option value="'+o[0]+'"'+(o[0]===F[key].get()?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div>';}
+function swRow(key,label){
+ return '<label class="sw"><span>'+label+'</span><input type="checkbox" data-k="'+key+'"'+(F[key].get()?' checked':'')+'><span class="tr"></span></label>';}
+function gasBlock(pref,keys){
+ return '<div class="gases">'+keys.map(k=>{const key=pref+'.'+k,v=F[key].get();
+  return '<div class="gas"><label>'+k+' <b data-v="'+key+'">'+fmt(v,v<1?2:0)+'</b></label>'+
+   '<input type="range" data-k="'+key+'" min="0" max="100" step="0.1" value="'+v+'"></div>';}).join('')+'</div>';}
+function syncField(key){
+ const f=F[key];if(!f)return;const v=f.get();
+ const b=left.querySelector('[data-v="'+key+'"]');if(b)b.textContent=f.fmt(v);
+ const r=left.querySelector('input[type=range][data-k="'+key+'"]');
+ const n=left.querySelector('input[data-num][data-k="'+key+'"]');
+ if(r){if(f.toSlider)r.value=f.toSlider(v);else{r.min=val(f.lo);r.max=val(f.hi);r.value=v;}}
+ if(n)n.value=+v.toFixed(6);
+ const s=left.querySelector('select[data-k="'+key+'"]');if(s)s.value=v;
+ const c=left.querySelector('input[type=checkbox][data-k="'+key+'"]');if(c)c.checked=!!v;
+}
+function markDirty(){if(activePreset){activePreset=null;left.querySelectorAll('.pre').forEach(x=>x.classList.remove('on'));}}
+function defineFields(){
+ F={};
+ const mk=(obj,prop,lo,hi,fmtFn,extra)=>reg(prop,Object.assign({get:()=>obj[prop],set:v=>obj[prop]=v,lo,hi,fmt:fmtFn},extra||{}));
+ if(mode==='planet'){
+  reg('pStar',{kind:'select',get:()=>P.star,set:v=>P.star=v,after:()=>{
+    const d=STAR[P.star];P.sm=+(d.lo+(d.hi-d.lo)/2).toFixed(2);syncField('pSm');
+    toast('Звезда: '+STAR_NAME[P.star]+' · '+fmt(P.sm,2)+' M☉');}});
+  mk(P,'sm',()=>STAR[P.star].lo,()=>STAR[P.star].hi,v=>fmt(v,2),{step:.01});
+  mk(P,'dist',.01,1000,v=>fmt(v,3),{toSlider:dToS,fromSlider:sToD});
+  mk(P,'ecc',0,.9,v=>fmt(v,3),{step:.005});
+  reg('pType',{kind:'select',get:()=>P.type,set:v=>P.type=v});
+  mk(P,'rad',.04,12,v=>fmt(v,2),{step:.01});
+  mk(P,'mass',.01,400,v=>fmt(v,2),{step:.01});
+  reg('pAtm',{kind:'bool',get:()=>P.atm,set:v=>P.atm=v,after:()=>{$('pAtmBox').style.display=P.atm?'block':'none';}});
+  mk(P,'pres',.0001,1000,v=>fmt(v,v<.01?4:2),{toSlider:pToS,fromSlider:sToP});
+  ['N2','O2','CO2','CH4','H2','H2O'].forEach(k=>reg('p.'+k,{kind:'gas',get:()=>P.g[k],set:v=>P.g[k]=v,fmt:v=>fmt(v,v<1?2:0)}));
+  mk(P,'tilt',0,180,v=>fmt(v,1),{step:.5});
+  mk(P,'rot',1,10000,v=>fmt(v,1),{toSlider:rToS,fromSlider:sToR});
+  mk(P,'mag',0,100,v=>fmt(v,2),{toSlider:mToS,fromSlider:sToM});
+  mk(P,'moon',0,3,v=>fmt(v,2),{step:.01});
+ }else if(mode==='moon'){
+  reg('mStar',{kind:'select',get:()=>M.star,set:v=>M.star=v,after:()=>{
+    const d=STAR[M.star];M.sm=+(d.lo+(d.hi-d.lo)/2).toFixed(2);syncField('mSm');
+    toast('Звезда: '+STAR_NAME[M.star]+' · '+fmt(M.sm,2)+' M☉');}});
+  mk(M,'sm',()=>STAR[M.star].lo,()=>STAR[M.star].hi,v=>fmt(v,2),{step:.01});
+  mk(M,'sun',.01,1000,v=>fmt(v,2),{toSlider:dToS,fromSlider:sToD});
+  reg('mHost',{kind:'select',get:()=>M.host,set:v=>M.host=v,after:()=>{
+    const h=HOST[M.host];if(h){M.hMass=h.mass;M.hRad=h.rad;M.hRadBase=h.radBase;M.sun=h.dist;}
+    $('mCustom').style.display=M.host==='custom'?'block':'none';
+    ['mHMass','mHRad','mHRB','mSun'].forEach(syncField);toast('Хозяин: '+(h?h.n:'свой'));}});
+  mk(M,'hMass',.1,3000,v=>fmt(v,1),{step:.1});
+  mk(M,'hRad',.3,15,v=>fmt(v,1),{step:.1});
+  mk(M,'hRadBase',0,10000,v=>fmt(v,0),{step:50});
+  mk(M,'dist',50,2000,v=>fmt(v,0),{step:1});
+  mk(M,'ecc',0,.5,v=>fmt(v,4),{step:.0005});
+  mk(M,'k2q',.0001,.05,v=>fmt(v,4),{step:.0001});
+  reg('mRes',{kind:'bool',get:()=>M.res,set:v=>M.res=v});
+  mk(M,'intHeat',0,40,v=>fmt(v,1),{step:.1});
+  reg('mType',{kind:'select',get:()=>M.type,set:v=>M.type=v});
+  mk(M,'rad',.01,1,v=>fmt(v,3),{step:.001});
+  mk(M,'mass',.00001,1,v=>fmt(v,5),{step:.00001});
+  mk(M,'mag',0,100,v=>fmt(v,2),{toSlider:mToS,fromSlider:sToM});
+  mk(M,'ice',0,200,v=>fmt(v,0),{step:1});
+  reg('mAnti',{kind:'bool',get:()=>M.anti,set:v=>M.anti=v});
+  reg('mAtm',{kind:'bool',get:()=>M.atm,set:v=>M.atm=v,after:()=>{$('mAtmBox').style.display=M.atm?'block':'none';}});
+  mk(M,'pres',.0001,1000,v=>fmt(v,v<.01?4:2),{toSlider:pToS,fromSlider:sToP});
+  ['N2','O2','CO2','CH4','H2','H2O'].forEach(k=>reg('m.'+k,{kind:'gas',get:()=>M.g[k],set:v=>M.g[k]=v,fmt:v=>fmt(v,v<1?2:0)}));
+ }else{
+  reg('rType',{kind:'select',get:()=>R.type,set:v=>R.type=v});
+  mk(R,'rad',.1,12,v=>fmt(v,2),{step:.05});
+  mk(R,'mass',.01,100,v=>fmt(v,2),{step:.01});
+  mk(R,'age',.1,13,v=>fmt(v,1),{step:.1});
+  mk(R,'mag',0,100,v=>fmt(v,2),{toSlider:mToS,fromSlider:sToM});
+  mk(R,'radio',0,100,v=>fmt(v,1),{step:.1});
+  mk(R,'geo',0,200,v=>fmt(v,0),{step:1});
+  mk(R,'tidal',0,500,v=>fmt(v,0),{step:1});
+  reg('rHasMoon',{kind:'bool',get:()=>R.hasMoon,set:v=>R.hasMoon=v});
+  reg('rAtm',{kind:'bool',get:()=>R.atm,set:v=>R.atm=v,after:()=>{$('rAtmBox').style.display=R.atm?'block':'none';}});
+  mk(R,'pres',.0001,1000,v=>fmt(v,v<.01?4:2),{toSlider:pToS,fromSlider:sToP});
+  reg('rH2',{kind:'bool',get:()=>R.h2,set:v=>R.h2=v});
+  ['N2','H2','CO2','He'].forEach(k=>reg('r.'+k,{kind:'gas',get:()=>R.g[k],set:v=>R.g[k]=v,fmt:v=>fmt(v,v<1?2:0)}));
+  mk(R,'ice',0,200,v=>fmt(v,0),{step:1});
+  reg('rAnti',{kind:'bool',get:()=>R.anti,set:v=>R.anti=v});
+ }
+}
+function handleCtl(e){
+ const el=e.target,key=el.dataset&&el.dataset.k;if(!key||!F[key])return;
+ const f=F[key],t=el.type;
+ if(t==='number'){if(e.type!=='change')return;}
+ else if(t==='range'){if(e.type!=='input')return;}
+ else {if(e.type!=='change')return;}
+ if(f.kind==='bool')f.set(el.checked);
+ else if(f.kind==='select')f.set(el.value);
+ else if(f.kind==='gas')f.set(clamp(parseFloat(el.value)||0,0,100));
+ else{
+  let x=parseFloat(el.value);if(!isFinite(x))x=f.get();
+  x=f.fromSlider?f.fromSlider(x):x;
+  f.set(clamp(x,val(f.lo),val(f.hi)));
+ }
+ if(f.after)f.after();
+ syncField(key);markDirty();refresh();
+}
+left.addEventListener('input',handleCtl);
+left.addEventListener('change',handleCtl);
+left.addEventListener('click',e=>{
+ const b=e.target.closest('.pre');if(!b)return;
+ applyPreset(mode,b.dataset.p);activePreset=b.dataset.p;
+ buildLeft();refresh();toast('Пресет: '+PRE_NAMES[mode][b.dataset.p]);
+});
+function buildLeft(){
+ const scroll=left.scrollTop;defineFields();
+ let h='<div class="grp"><h4>Пресеты</h4><div class="presets">'+
+  Object.keys(PRE[mode]).map(k=>'<button class="pre'+(k===activePreset?' on':'')+'" data-p="'+k+'">'+PRE_NAMES[mode][k]+'</button>').join('')+
+  '</div><div class="hint">Вода и органика не задаются вручную — модель вычисляет их из температуры, давления, состава атмосферы и теплового потока.</div></div>';
+ if(mode==='planet'){
+  h+='<div class="grp"><h4>Звезда и орбита</h4>'+
+   selRow('pStar','Класс звезды',Object.keys(STAR).map(k=>[k,STAR_NAME[k]]))+
+   row('sm','Масса, M☉')+row('dist','Расстояние, а.е.')+row('ecc','Эксцентриситет')+'</div>';
+  h+='<div class="grp"><h4>Тело</h4>'+
+   selRow('pType','Тип',[['rocky','Каменистая'],['ocean','Океаническая'],['desert','Пустынная'],['superearth','Суперземля'],['ice','Ледяная'],['gas','Газовый гигант']])+
+   row('rad','Радиус, R⊕')+row('mass','Масса, M⊕')+'</div>';
+  h+='<div class="grp"><h4>Атмосфера</h4>'+swRow('pAtm','Есть атмосфера')+
+   '<div id="pAtmBox" style="display:'+(P.atm?'block':'none')+'">'+row('pres','Давление, атм')+gasBlock('p',['N2','O2','CO2','CH4','H2','H2O'])+'</div></div>';
+  h+='<div class="grp"><h4>Климат и защита</h4>'+
+   row('tilt','Наклон оси, °')+row('rot','Период вращения, ч')+row('mag','Магнитное поле, земных')+row('moon','Крупный спутник, масс Луны')+'</div>';
+ }else if(mode==='moon'){
+  h+='<div class="grp"><h4>Звезда системы</h4>'+
+   selRow('mStar','Класс',Object.keys(STAR).map(k=>[k,STAR_NAME[k]]))+
+   row('sm','Масса, M☉')+row('sun','Расстояние до звезды, а.е.')+'</div>';
+  h+='<div class="grp"><h4>Хозяин и орбита</h4>'+
+   selRow('mHost','Планета-хозяин',Object.keys(HOST).map(k=>[k,HOST[k].n]).concat([['custom','Свой хозяин']]))+
+   '<div id="mCustom" style="display:'+(M.host==='custom'?'block':'none')+'">'+
+   row('hMass','Масса хозяина, M⊕')+row('hRad','Радиус хозяина, R⊕')+row('hRadBase','Радиация поясов, мЗв/сут')+'</div>'+
+   row('dist','Дистанция, тыс. км')+row('ecc','Эксцентриситет')+row('k2q','Диссипация k₂/Q')+
+   swRow('mRes','Орбитальный резонанс')+row('intHeat','Радиогенное тепло, мВт/м²')+'</div>';
+  h+='<div class="grp"><h4>Тело спутника</h4>'+
+   selRow('mType','Тип',[['ice','Ледяная'],['rocky','Каменистая'],['ocean','Океаническая'],['desert','Пустынная']])+
+   row('rad','Радиус, R⊕')+row('mass','Масса, M⊕')+row('mag','Магнитное поле, земных')+row('ice','Ледяная корка, км')+
+   swRow('mAnti','Антифриз (соли, аммиак)')+'</div>';
+  h+='<div class="grp"><h4>Атмосфера</h4>'+swRow('mAtm','Есть атмосфера')+
+   '<div id="mAtmBox" style="display:'+(M.atm?'block':'none')+'">'+row('pres','Давление, атм')+gasBlock('m',['N2','O2','CO2','CH4','H2','H2O'])+'</div></div>';
+ }else{
+  h+='<div class="grp"><h4>Тело</h4>'+
+   selRow('rType','Тип',[['rocky','Каменистая'],['ice','Ледяная'],['ocean','Океаническая'],['gas','Газовый карлик']])+
+   row('rad','Радиус, R⊕')+row('mass','Масса, M⊕')+row('age','Возраст, млрд лет')+row('mag','Магнитное поле, земных')+'</div>';
+  h+='<div class="grp"><h4>Внутреннее тепло</h4>'+
+   row('radio','Радиоактивный распад, мВт/м²')+row('geo','Геотермальное тепло, мВт/м²')+row('tidal','Приливной разогрев, мВт/м²')+
+   swRow('rHasMoon','Спутник (+20 мВт/м²)')+'</div>';
+  h+='<div class="grp"><h4>Атмосфера-изолятор</h4>'+swRow('rAtm','Есть атмосфера')+
+   '<div id="rAtmBox" style="display:'+(R.atm?'block':'none')+'">'+row('pres','Давление, атм')+swRow('rH2','Водородная оболочка')+
+   gasBlock('r',['N2','H2','CO2','He'])+'</div></div>';
+  h+='<div class="grp"><h4>Ледяная корка</h4>'+row('ice','Толщина, км')+swRow('rAnti','Антифриз (соли, аммиак)')+'</div>';
+ }
+ left.innerHTML=h;left.scrollTop=scroll;
+}
+
+/* ===== ПРАВАЯ ПАНЕЛЬ ===== */
+function refresh(){
+ cache=calcIO();const c=cache,p=c.phys;
+ $('objName').textContent=activePreset?PRE_NAMES[mode][activePreset]:'своя конфигурация';
+ $('hIo').textContent=c.io;$('ioNum').textContent=c.io;
+ const col=c.io>=70?'var(--life)':c.io>=40?'var(--amber)':'var(--red)';
+ $('ioNum').style.color=col;$('ringFg').style.stroke=col;
+ $('ringFg').style.strokeDashoffset=326.7*(1-c.io/100);
+ const inZ=p.inHZ,side=p.side;
+ let v;
+ if(c.gas)v='<b>Газовый гигант.</b> Твёрдой поверхности нет — белковая жизнь невозможна.';
+ else if(c.io>=95&&inZ)v='<b>Эталонные условия.</b> Оптимум по всем критериям.';
+ else if(c.io>=80)v='<b>Высокий потенциал биосферы.</b> '+(inZ?'Условия близки к эталонным.':'Орбита вне зоны обитаемости — климат на пределе.');
+ else if(c.io>=50)v='<b>Умеренный потенциал.</b> Жизнь возможна в ограниченных нишах.';
+ else if(c.io>=20)v='<b>Низкий потенциал.</b> Отдельные экстремальные ниши.';
+ else v='<b>Практически непригоден.</b>';
+ if(c.gate!==null)v+=' <span style="color:var(--amber)">Нет океана → потолок '+c.gate+'.</span>';
+ if(c.K<1)v+=' <span style="color:var(--red)">Экстремальная поверхность ×'+c.K.toFixed(2)+'.</span>';
+ $('verdict').innerHTML=v;
+ const wt=c.gas?'—':c.ocean?(c.sub?'подлёдный'+(c.Tsub!==null?' '+(c.Tsub>0?'+':'')+c.Tsub+'°C':''):'поверхностный'):'нет';
+ $('cond').innerHTML=
+  '<div class="cd '+(c.ocean?'ok':'no')+'"><i>💧</i><span class="k">Жидкая вода</span><span class="v">'+wt+'</span></div>'+
+  '<div class="cd '+(c.gas?'no':c.org>60?'ok':c.org>30?'mid':'no')+'"><i>🧪</i><span class="k">Органика (расчёт)</span><span class="v">'+(c.gas?'—':c.org+'/100')+'</span></div>'+
+  '<div class="cd '+(c.gas?'no':c.dz<10?'ok':c.dz<100?'mid':'no')+'"><i>☢</i><span class="k">Доза радиации</span><span class="v">'+(c.gas?'—':(c.dz>=1?Math.round(c.dz):c.dz.toFixed(2))+' мЗв/сут')+'</span></div>';
+ $('bdRows').innerHTML=c.sc.length?c.sc.map((s,i)=>{const w=s[1]*s[2];
+  return '<div class="brow"><span class="n">'+s[0]+'</span><span class="bar"><i style="--bc:'+HUES[i%HUES.length]+';width:'+clamp(s[2],0,100)+'%"></i></span><span class="v">'+w.toFixed(1)+'</span></div>';}).join('')
+  :'<div class="brow"><span class="n" style="width:auto">Газовый гигант — оценка обнулена</span></div>';
+ const posTxt=!p.hz?'—':inZ?'в зоне ✓':(side<0?'вне зоны · жарко':'вне зоны · холодно');
+ const posCls=!p.hz?'':inZ?'good':(side<0?'hot':'cold');
+ const items=[
+  ['T поверхности',p.Ts!==null?(p.Ts>0?'+':'')+p.Ts+'°C':'—',''],
+  ['T лёд–вода',p.Tsub!==null&&p.Tsub!==undefined?(p.Tsub>0?'+':'')+p.Tsub+'°C':'—',''],
+  ['Гравитация',isFinite(p.g)?(p.g/G0).toFixed(2)+' g':'—',''],
+  ['Инсоляция',p.ins?(p.ins>=1000?Math.round(p.ins):p.ins.toFixed(3))+' S⊕':'—',''],
+  ['Зона обитаемости',p.hz?p.hz.i.toFixed(2)+'–'+p.hz.o.toFixed(2)+' а.е.':'—',''],
+  ['Положение',posTxt,posCls],
+  ['Приливной поток',p.F?(p.F>=1?Math.round(p.F):p.F.toFixed(2))+' мВт':'—',''],
+  ['Штраф / бонус','−'+sgn(c.pen)+' / +'+sgn(c.bon),'']];
+ $('phys').innerHTML=items.map(i=>'<div class="ph '+i[2]+'"><div class="k">'+i[0]+'</div><div class="v">'+i[1]+'</div></div>').join('');
+}
+
+/* ===== СЦЕНА ===== */
+const bg=$('bg'),sc=$('scene'),bx=bg.getContext('2d'),cx2=sc.getContext('2d');
+let W=0,H=0,stars=[];
+function resize(){const DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+ [bg,sc].forEach(c=>{c.width=Math.round(W*DPR);c.height=Math.round(H*DPR);c.style.width=W+'px';c.style.height=H+'px';});
+ bx.setTransform(DPR,0,0,DPR,0,0);cx2.setTransform(DPR,0,0,DPR,0,0);
+ stars=[];const n=Math.min(430,Math.round(W*H/6500));
+ for(let i=0;i<n;i++)stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()<.1?1.3+Math.random():.4+Math.random()*.8,
+  p:Math.random()*6.28,s:.4+Math.random()*1.4,c:['#fff','#fff','#cfe0ff','#ffe0c0','#ffd9b0'][Math.floor(Math.random()*5)]});
+ drawBg();}
+function drawBg(){bx.clearRect(0,0,W,H);
+ const g=bx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0a1120');g.addColorStop(1,'#04060e');bx.fillStyle=g;bx.fillRect(0,0,W,H);
+ const n1=bx.createRadialGradient(W*.85,H*.05,0,W*.85,H*.05,Math.max(W,H)*.6);n1.addColorStop(0,'rgba(56,212,255,.10)');n1.addColorStop(1,'transparent');bx.fillStyle=n1;bx.fillRect(0,0,W,H);
+ const n2=bx.createRadialGradient(W*.05,H*.95,0,W*.05,H*.95,Math.max(W,H)*.55);n2.addColorStop(0,'rgba(62,224,138,.08)');n2.addColorStop(1,'transparent');bx.fillStyle=n2;bx.fillRect(0,0,W,H);
+ const n3=bx.createRadialGradient(W*.5,H*.5,0,W*.5,H*.5,Math.max(W,H)*.45);n3.addColorStop(0,'rgba(180,135,255,.05)');n3.addColorStop(1,'transparent');bx.fillStyle=n3;bx.fillRect(0,0,W,H);
+ bx.save();bx.translate(W/2,H/2);bx.rotate(-.3);
+ const mw=bx.createLinearGradient(-W,0,W,0);mw.addColorStop(0,'transparent');mw.addColorStop(.5,'rgba(210,225,255,.05)');mw.addColorStop(1,'transparent');
+ bx.fillStyle=mw;bx.fillRect(-W,-H*.14,W*2,H*.28);bx.restore();}
+function viewport(){
+ const docked=!matchMedia('(max-width:900px)').matches;
+ const lw=docked?$('left').getBoundingClientRect().width:0;
+ const rw=docked?$('right').getBoundingClientRect().width:0;
+ return{lw,rw,cx:lw+(W-lw-rw)/2,cy:52+(H-52)/2,avail:Math.max(180,Math.min(W-lw-rw,H-52)),right:W-rw,left:lw};
+}
+function rng(seed){let x=seed;return()=>{x=(x*9301+49297)%233280;return x/233280;};}
+function drawBody(x,y,r,type,T,atm,p,g,light,seed,giant){
+ if(!(r>0)||!isFinite(x)||!isFinite(y))return;
+ const base={rocky:['#3a7bd5','#1d3a6e'],ocean:['#1e90ff','#0a2a6e'],desert:['#cd853f','#7a4a1e'],ice:['#5b8fd6','#2a4a7e'],superearth:['#6a5acd','#3a2a6e'],gas:['#d4a574','#a8763e']}[type]||['#8a93a8','#3a4256'];
+ cx2.save();
+ const gr=cx2.createRadialGradient(x-r*.35,y-r*.35,r*.1,x,y,r);gr.addColorStop(0,base[0]);gr.addColorStop(1,base[1]);
+ cx2.beginPath();cx2.arc(x,y,r,0,6.283);cx2.fillStyle=gr;cx2.fill();cx2.clip();
+ const rr=rng(seed);
+ if(type==='gas'){for(let i=0;i<7;i++){const yy=y-r+(i+.5)*r*2/7;cx2.fillStyle=i%2?'rgba(0,0,0,.13)':'rgba(255,255,255,.10)';cx2.fillRect(x-r,yy-r*.07,r*2,r*.14);}
+  if(giant){cx2.fillStyle='rgba(200,80,50,.55)';cx2.beginPath();cx2.ellipse(x+r*.3,y+r*.15,r*.22,r*.12,0,0,6.283);cx2.fill();}}
+ else if(type==='ice'){cx2.strokeStyle='rgba(255,255,255,.35)';cx2.lineWidth=Math.max(.5,r*.02);
+  for(let i=0;i<6;i++){const a=rr()*6.283;cx2.beginPath();cx2.moveTo(x+Math.cos(a)*r*.2,y+Math.sin(a)*r*.2);cx2.lineTo(x+Math.cos(a+1)*r*.9,y+Math.sin(a+1)*r*.9);cx2.stroke();}}
+ else if(type==='ocean'||type==='rocky'||type==='superearth'){cx2.fillStyle=type==='ocean'?'rgba(60,140,70,.7)':'rgba(120,90,60,.5)';
+  for(let i=0;i<5;i++){const a=rr()*6.283,d=r*(.3+rr()*.5);cx2.beginPath();cx2.ellipse(x+Math.cos(a)*d*.5,y+Math.sin(a)*d*.5,r*.18+rr()*r*.2,r*.12+rr()*r*.15,a,0,6.283);cx2.fill();}
+  if(type==='ocean'){cx2.fillStyle='rgba(255,255,255,.18)';for(let i=0;i<4;i++){const a=rr()*6.283;cx2.beginPath();cx2.ellipse(x+Math.cos(a)*r*.4,y+Math.sin(a)*r*.4,r*.25,r*.08,a,0,6.283);cx2.fill();}}}
+ else if(type==='desert'){cx2.fillStyle='rgba(0,0,0,.18)';for(let i=0;i<7;i++){const a=rr()*6.283,d=rr()*r*.8;cx2.beginPath();cx2.arc(x+Math.cos(a)*d,y+Math.sin(a)*d,r*.06+rr()*r*.08,0,6.283);cx2.fill();}}
+ if(T!==null&&T!==undefined&&(T<10||type==='ice')){const a=type==='ice'?.85:clamp(.4+(10-T)/150,0,.8);
+  cx2.fillStyle='rgba(255,255,255,'+a+')';cx2.beginPath();cx2.ellipse(x,y-r*.82,r*.42,r*.2,0,0,6.283);cx2.fill();
+  cx2.beginPath();cx2.ellipse(x,y+r*.82,r*.42,r*.2,0,0,6.283);cx2.fill();}
+ if(T!==null&&T>60){const hg=cx2.createRadialGradient(x,y,r*.5,x,y,r);hg.addColorStop(0,'rgba(255,80,30,0)');hg.addColorStop(1,'rgba(255,80,30,'+Math.min(.45,(T-60)/300)+')');cx2.fillStyle=hg;cx2.fillRect(x-r,y-r,r*2,r*2);}
+ cx2.restore();
+ if(light!==null){const lx=Math.cos(light),ly=Math.sin(light);
+  const tg=cx2.createLinearGradient(x-lx*r,y-ly*r,x+lx*r,y+ly*r);
+  tg.addColorStop(0,'rgba(0,0,0,0)');tg.addColorStop(.5,'rgba(0,0,0,.12)');tg.addColorStop(.72,'rgba(0,0,0,.5)');tg.addColorStop(1,'rgba(0,0,0,.85)');
+  cx2.beginPath();cx2.arc(x,y,r,0,6.283);cx2.fillStyle=tg;cx2.fill();
+  const sg=cx2.createRadialGradient(x+lx*r*.4,y+ly*r*.4,0,x+lx*r*.4,y+ly*r*.4,r*.5);
+  sg.addColorStop(0,'rgba(255,255,255,.3)');sg.addColorStop(1,'rgba(255,255,255,0)');
+  cx2.save();cx2.beginPath();cx2.arc(x,y,r,0,6.283);cx2.clip();cx2.fillStyle=sg;cx2.fillRect(x-r,y-r,r*2,r*2);cx2.restore();}
+ if(atm){const n=norm(g);let ac='rgba(200,200,200,.3)';
+  if((n.H2||0)>50||(n.H2+n.He)>50)ac='rgba(214,178,130,.4)';else if((n.CO2||0)>50&&p>10)ac='rgba(255,200,80,.45)';
+  else if((n.CO2||0)>50)ac='rgba(255,120,90,.32)';else if((n.N2||0)>50&&(n.CH4||0)>1)ac='rgba(255,160,50,.45)';
+  else if((n.O2||0)>10&&(n.N2||0)>40)ac='rgba(100,150,255,.38)';
+  const th=1+Math.min(.9,Math.log10(Math.max(p,.001)+1)*.4+.12);
+  const ag=cx2.createRadialGradient(x,y,r*.98,x,y,r*th);ag.addColorStop(0,ac);ag.addColorStop(1,'transparent');
+  cx2.beginPath();cx2.arc(x,y,r*th,0,6.283);cx2.fillStyle=ag;cx2.fill();}}
+function satPos(x,y,orb,inc,a){return{x:x+Math.cos(a)*orb,y:y+Math.sin(a)*orb*Math.sin(inc),behind:Math.sin(a)*Math.cos(inc)<0};}
+function paintSat(s,r,col,light){cx2.beginPath();cx2.arc(s.x,s.y,r,0,6.283);cx2.fillStyle=col;cx2.fill();
+ if(light!==null){const tg=cx2.createLinearGradient(s.x-Math.cos(light)*r,s.y-Math.sin(light)*r,s.x+Math.cos(light)*r,s.y+Math.sin(light)*r);
+  tg.addColorStop(0,'rgba(0,0,0,0)');tg.addColorStop(1,'rgba(0,0,0,.6)');cx2.beginPath();cx2.arc(s.x,s.y,r,0,6.283);cx2.fillStyle=tg;cx2.fill();}}
+const placed=[];
+function label(txt,x,y,col,vp,size){
+ cx2.font='600 '+(size||10)+'px Segoe UI';cx2.textAlign='center';
+ const w=cx2.measureText(txt).width,h=(size||10)+5;
+ let cx=clamp(x,vp.left+w/2+8,vp.right-w/2-8),cy=y;
+ for(let k=0;k<6;k++){
+  let hit=false;
+  for(const b of placed){if(Math.abs(cx-b.x)<(w+b.w)/2+6&&Math.abs(cy-b.y)<h){cy=b.y+h+3;hit=true;}}
+  if(!hit)break;
+ }
+ placed.push({x:cx,y:cy,w});
+ cx2.fillStyle='rgba(4,8,16,.62)';
+ cx2.beginPath();
+ const rx=cx-w/2-6,ry=cy-h+2,rw=w+12,rh=h+3,rad=5;
+ cx2.moveTo(rx+rad,ry);cx2.arcTo(rx+rw,ry,rx+rw,ry+rh,rad);cx2.arcTo(rx+rw,ry+rh,rx,ry+rh,rad);
+ cx2.arcTo(rx,ry+rh,rx,ry,rad);cx2.arcTo(rx,ry,rx+rw,ry,rad);cx2.closePath();cx2.fill();
+ cx2.fillStyle=col;cx2.fillText(txt,cx,cy);cx2.textAlign='left';}
+function drawStar(x,y,r,t,m,L,vp){const d=STAR[t];
+ if(L>800){cx2.save();cx2.globalAlpha=.13;
+  const st=cx2.createLinearGradient(x-r*6,y,x+r*6,y);st.addColorStop(0,'transparent');st.addColorStop(.5,d.g);st.addColorStop(1,'transparent');
+  cx2.fillStyle=st;cx2.fillRect(x-r*6,y-r*.07,r*12,r*.14);cx2.restore();}
+ const cor=r*(1.8+.12*Math.sin(anim*1.3));
+ const cg=cx2.createRadialGradient(x,y,r*.72,x,y,cor);cg.addColorStop(0,d.g);cg.addColorStop(.45,d.c);cg.addColorStop(1,'transparent');
+ cx2.globalAlpha=.18;cx2.beginPath();cx2.arc(x,y,cor,0,6.283);cx2.fillStyle=cg;cx2.fill();cx2.globalAlpha=1;
+ const zg=cx2.createRadialGradient(x,y,0,x,y,r);zg.addColorStop(0,'#fff');zg.addColorStop(.42,d.g);zg.addColorStop(.88,d.c);zg.addColorStop(1,'rgba(0,0,0,0)');
+ cx2.beginPath();cx2.arc(x,y,r,0,6.283);cx2.fillStyle=zg;cx2.fill();
+ if(r>9){cx2.save();cx2.beginPath();cx2.arc(x,y,r*.9,0,6.283);cx2.clip();
+  cx2.fillStyle='rgba(0,0,0,.15)';[[-.3,.1,.1],[.25,-.2,.08],[0,.3,.06]].forEach((s,i)=>{const a=anim*.05+i*2;
+   const dx=s[0]*Math.cos(a)-s[1]*Math.sin(a),dy=s[0]*Math.sin(a)+s[1]*Math.cos(a);
+   cx2.beginPath();cx2.arc(x+dx*r,y+dy*r,s[2]*r,0,6.283);cx2.fill();});cx2.restore();}
+ if(d.flare){const f=(anim*.7)%1;if(f<.12){cx2.globalAlpha=(.12-f)/.12*.5;
+  const fg=cx2.createRadialGradient(x,y,r,x,y,r*2.4);fg.addColorStop(0,'#ff6644');fg.addColorStop(1,'transparent');
+  cx2.beginPath();cx2.arc(x,y,r*2.4,0,6.283);cx2.fillStyle=fg;cx2.fill();cx2.globalAlpha=1;}}
+ label('класс '+t+' · '+m.toFixed(2)+' M☉',x,y+r+16,'rgba(230,240,255,.82)',vp);}
+function legend(vp){
+ const items=[['#3ee08a','обитаемая зона'],['#ff5f6e','слишком жарко'],['#5fb4ff','слишком холодно']];
+ cx2.font='600 9.5px Segoe UI';cx2.textAlign='left';
+ let x=vp.left+16;const y=H-20;
+ items.forEach(it=>{
+  cx2.globalAlpha=.75;cx2.fillStyle=it[0];
+  cx2.beginPath();cx2.arc(x+4,y-3,3.5,0,6.283);cx2.fill();
+  cx2.globalAlpha=.6;cx2.fillStyle='#9db1d8';cx2.fillText(it[1],x+13,y);
+  x+=cx2.measureText(it[1]).width+30;});
+ cx2.globalAlpha=1;}
+function frame(){
+ cx2.clearRect(0,0,W,H);placed.length=0;
+ for(let i=0;i<stars.length;i++){const s=stars[i];cx2.globalAlpha=.35+.65*Math.abs(Math.sin(anim*s.s+s.p));
+  cx2.fillStyle=s.c;cx2.beginPath();cx2.arc(s.x,s.y,s.r,0,6.283);cx2.fill();}
+ cx2.globalAlpha=1;
+ const c=cache||calcIO(),vp=viewport();
+ const cxp=vp.cx+cam.ox,cyp=vp.cy+cam.oy;
+ if(mode==='rogue'){
+  const r=clamp(vp.avail*.13*Math.pow(Math.max(R.rad,.1),.32),12,vp.avail*.30);
+  const x=cxp+Math.cos(anim*.6)*20*cam.z,y=cyp+Math.sin(anim*.6)*14*cam.z;
+  const orb=Math.min(r*2.6+16*cam.z,vp.avail*.42);
+  if(R.hasMoon){const s=satPos(x,y,orb,.4,anim*2);
+   cx2.beginPath();cx2.ellipse(x,y,orb,orb*Math.sin(.4),0,0,6.283);cx2.strokeStyle='rgba(180,135,255,.2)';cx2.setLineDash([3,5]);cx2.stroke();cx2.setLineDash([]);
+   if(s.behind)paintSat(s,Math.max(2,r*.22),'#b8b8b8',null);
+   drawBody(x,y,r,R.type,c.Ts,R.atm,R.pres,R.g,null,42,false);
+   if(!s.behind)paintSat(s,Math.max(2,r*.22),'#b8b8b8',null);}
+  else drawBody(x,y,r,R.type,c.Ts,R.atm,R.pres,R.g,null,42,false);
+  if(c.ocean&&c.sub){const gl=cx2.createRadialGradient(x,y,r,x,y,r*1.5);gl.addColorStop(0,'rgba(95,180,255,.16)');gl.addColorStop(1,'transparent');
+   cx2.beginPath();cx2.arc(x,y,r*1.5,0,6.283);cx2.fillStyle=gl;cx2.fill();}
+  label('свободная планета · '+fmt(R.rad,2)+' R⊕ · '+fmt(R.mass,2)+' M⊕',cxp,cyp+vp.avail*.40,'rgba(180,135,255,.92)',vp);
+  $('scaleNote').textContent='межзвёздное пространство · дрейф';
+ }else{
+  const t=mode==='planet'?P.star:M.star,m=mode==='planet'?P.sm:M.sm;
+  const L=lum(m,t),h=hz(L,t,m),d=mode==='planet'?P.dist:M.sun;
+  const ecc=mode==='planet'?P.ecc:.01;
+  const comparable=(h.o<=d*8)&&(h.i>=d/8);
+  const dRef=comparable?Math.max(d,h.o):d;
+  const target=vp.avail*.38*cam.z;
+  const Kt=target/Math.pow(Math.max(dRef,1e-5),.6);
+  if(!(Kcur>0))Kcur=Kt;else Kcur+=(Kt-Kcur)*.16;
+  const K=Kcur,rOf=x=>K*Math.pow(Math.max(x,1e-6),.6);
+  const rPl=rOf(d),rIn=rOf(h.i),rOut=rOf(h.o);
+  const peri=rPl*(1-ecc);
+  const guardStar=Math.max(2,Math.min(peri,rIn));
+  const guardBody=Math.max(4,peri);
+  const sr=clamp(.16*rPl*Math.pow(Math.max(m,.02),.28),3.5,Math.max(4,.30*guardStar));
+  const hzVisible=rOut>3&&rOut<vp.avail*1.9;
+  if(hzVisible){
+   const hot=cx2.createRadialGradient(cxp,cyp,sr,cxp,cyp,Math.max(rIn,sr+1));
+   hot.addColorStop(0,'rgba(255,95,110,.10)');hot.addColorStop(1,'rgba(255,95,110,.035)');
+   cx2.beginPath();cx2.arc(cxp,cyp,Math.max(rIn,sr+1),0,6.283);cx2.fillStyle=hot;cx2.fill();
+   const cold=cx2.createRadialGradient(cxp,cyp,rOut,cxp,cyp,rOut*1.75);
+   cold.addColorStop(0,'rgba(95,180,255,.075)');cold.addColorStop(1,'rgba(95,180,255,0)');
+   cx2.beginPath();cx2.arc(cxp,cyp,rOut*1.75,0,6.283);cx2.fillStyle=cold;cx2.fill();
+   const ann=cx2.createRadialGradient(cxp,cyp,Math.max(rIn,1),cxp,cyp,Math.max(rOut,2));
+   ann.addColorStop(0,'rgba(62,224,138,.14)');ann.addColorStop(.5,'rgba(62,224,138,.07)');ann.addColorStop(1,'rgba(56,212,255,.09)');
+   cx2.beginPath();cx2.arc(cxp,cyp,rOut,0,6.283);cx2.arc(cxp,cyp,Math.max(rIn,.5),0,6.283,true);cx2.fillStyle=ann;cx2.fill();
+   cx2.strokeStyle='rgba(62,224,138,.5)';cx2.lineWidth=1.2;
+   cx2.beginPath();cx2.arc(cxp,cyp,Math.max(rIn,.5),0,6.283);cx2.stroke();
+   cx2.beginPath();cx2.arc(cxp,cyp,rOut,0,6.283);cx2.stroke();
+   label('зона обитаемости '+h.i.toFixed(2)+'–'+h.o.toFixed(2)+' а.е.',cxp,cyp-rOut-12,'rgba(62,224,138,.95)',vp);
+  }else if(rOut>=vp.avail*1.9){
+   label('зона обитаемости '+h.i.toFixed(0)+'–'+h.o.toFixed(0)+' а.е. → далеко за кадром',cxp,cyp-vp.avail*.42,'rgba(255,180,58,.9)',vp);
+  }else{
+   label('зона обитаемости '+h.i.toFixed(2)+'–'+h.o.toFixed(2)+' а.е. — у самой звезды',cxp,cyp-vp.avail*.42,'rgba(62,224,138,.85)',vp);
+  }
+  drawStar(cxp,cyp,sr,t,m,L,vp);
+  const a=rPl,b=a*Math.sqrt(Math.max(.01,1-ecc*ecc));
+  if(a<vp.avail*3){
+   const inZ=c.phys.inHZ,side=c.phys.side;
+   const orbitCol=inZ?'rgba(62,224,138,.34)':(side<0?'rgba(255,95,110,.34)':'rgba(95,180,255,.34)');
+   cx2.beginPath();cx2.ellipse(cxp-a*ecc,cyp,a,b,0,0,6.283);
+   cx2.strokeStyle=orbitCol;cx2.lineWidth=1.2;cx2.stroke();
+   const trailCol=inZ?'#3ee08a':(side<0?'#ff5f6e':'#5fb4ff');
+   for(let i=1;i<=14;i++){
+    const aa=anom-i*.045,rr2=a*(1-ecc*ecc)/(1+ecc*Math.cos(aa));
+    const tx=cxp+Math.cos(aa)*rr2,ty=cyp+Math.sin(aa)*rr2;
+    cx2.globalAlpha=(1-i/14)*.32;cx2.fillStyle=trailCol;
+    cx2.beginPath();cx2.arc(tx,ty,1.6,0,6.283);cx2.fill();}
+   cx2.globalAlpha=1;
+   const rr=a*(1-ecc*ecc)/(1+ecc*Math.cos(anom)),x=cxp+Math.cos(anom)*rr,y=cyp+Math.sin(anom)*rr;
+   const light=Math.atan2(y-cyp,x-cxp);
+   const distNow=Math.max(peri*.35,Math.hypot(x-cxp,y-cyp));
+   if(mode==='moon'){
+    const hh=host();
+    const hr=clamp(.13*rPl*Math.pow((hh.rad||5)/11,.35),5,Math.max(6,.30*guardStar));
+    const orb=Math.min(hr*2.2+14*cam.z,distNow*.5);
+    const inc=.32,s=satPos(x,y,orb,inc,anim*2.2);
+    cx2.beginPath();cx2.ellipse(x,y,orb,orb*Math.sin(inc),0,0,6.283);cx2.strokeStyle='rgba(255,255,255,.18)';cx2.setLineDash([3,4]);cx2.stroke();cx2.setLineDash([]);
+    const lr=clamp(hr*.30*Math.pow(M.rad/.245,.3),2.5,hr*.5);
+    if(s.behind)paintSat(s,lr,'#cfe0ee',light);
+    drawBody(x,y,hr,hh.type==='rocky'?'rocky':hh.type==='ice'?'ice':'gas',null,false,1,{},light,7,hh.type==='gas');
+    if(M.host==='saturn'){cx2.strokeStyle='rgba(220,200,160,.4)';cx2.lineWidth=hr*.12;cx2.beginPath();cx2.ellipse(x,y,hr*1.8,hr*.5,.3,0,6.283);cx2.stroke();}
+    if(!s.behind)drawBody(s.x,s.y,lr,M.type,c.Ts,M.atm,M.pres,M.g,light,99,false);
+    const txt=hh.n+' · '+fmt(M.dist,0)+' тыс. км · '+fmt(d,2)+' а.е. · '+(inZ?'в зоне':(side<0?'жарко':'холодно'));
+    label(txt,x,y+hr+18,inZ?'rgba(62,224,138,.95)':(side<0?'rgba(255,140,150,.95)':'rgba(150,205,255,.95)'),vp);
+   }else{
+    const r=clamp(.075*rPl*Math.pow(Math.max(P.rad,.04),.35),3,Math.max(4,.22*guardBody));
+    const orb=Math.min(r*2.6+13*cam.z,distNow*.45);
+    const s=P.moon>0?satPos(x,y,orb,.4,anim*1.6):null;
+    if(s){cx2.beginPath();cx2.ellipse(x,y,orb,orb*Math.sin(.4),0,0,6.283);cx2.strokeStyle='rgba(255,255,255,.18)';cx2.setLineDash([3,4]);cx2.stroke();cx2.setLineDash([]);
+     if(s.behind)paintSat(s,Math.max(2,r*.24),'#c0c0c0',light);}
+    drawBody(x,y,r,P.type,c.Ts,P.atm,P.pres,P.g,light,11,P.type==='gas');
+    if(s&&!s.behind)paintSat(s,Math.max(2,r*.24),'#c0c0c0',light);
+    const txt=fmt(d,3)+' а.е. · '+(inZ?'в зоне обитаемости':(side<0?'слишком жарко':'слишком холодно'));
+    label(txt,x,y+r+18,inZ?'rgba(62,224,138,.95)':(side<0?'rgba(255,140,150,.95)':'rgba(150,205,255,.95)'),vp);
+   }
+   const dTh=.006*Math.pow(1+ecc*Math.cos(anom),2)/Math.pow(Math.max(.01,1-ecc*ecc),1.5);
+   anom=(anom+Math.min(.05,dTh))%(Math.PI*2);
+  }
+  legend(vp);
+  $('scaleNote').textContent='орбита ≈ '+Math.round(rPl)+' px · шкала сжата';
+ }
+ anim+=.005;requestAnimationFrame(frame);
+}
+
+/* ===== НАВИГАЦИЯ ===== */
+function setMode(m){mode=m;document.body.dataset.mode=m;anom=0;cam.ox=0;cam.oy=0;Kcur=0;
+ activePreset=Object.keys(PRE[m])[0];applyPreset(m,activePreset);
+ document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.m===m));
+ left.scrollTop=0;buildLeft();refresh();}
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>setMode(t.dataset.m)));
+$('zIn').addEventListener('click',()=>{cam.z=Math.min(8,cam.z*1.3);});
+$('zOut').addEventListener('click',()=>{cam.z=Math.max(.2,cam.z/1.3);});
+$('zReset').addEventListener('click',()=>{cam.z=1;cam.ox=0;cam.oy=0;});
+sc.addEventListener('mousedown',e=>{cam.drag=true;cam.lx=e.clientX;cam.ly=e.clientY;});
+addEventListener('mousemove',e=>{if(cam.drag){cam.ox+=e.clientX-cam.lx;cam.oy+=e.clientY-cam.ly;cam.lx=e.clientX;cam.ly=e.clientY;}});
+addEventListener('mouseup',()=>cam.drag=false);
+sc.addEventListener('wheel',e=>{e.preventDefault();cam.z=clamp(cam.z*(e.deltaY<0?1.1:1/1.1),.2,8);},{passive:false});
+sc.addEventListener('touchstart',e=>{if(e.touches.length===1){cam.drag=true;cam.lx=e.touches[0].clientX;cam.ly=e.touches[0].clientY;}},{passive:true});
+sc.addEventListener('touchmove',e=>{if(cam.drag&&e.touches.length===1){e.preventDefault();
+ cam.ox+=e.touches[0].clientX-cam.lx;cam.oy+=e.touches[0].clientY-cam.ly;cam.lx=e.touches[0].clientX;cam.ly=e.touches[0].clientY;}},{passive:false});
+sc.addEventListener('touchend',()=>cam.drag=false);
+const scrim=$('scrim');
+function closeSheets(){$('left').classList.remove('open');$('right').classList.remove('open');
+ scrim.classList.remove('on');document.body.classList.remove('sheet-open');}
+function toggleSheet(el){const o=el.classList.contains('open');closeSheets();
+ if(!o){el.classList.add('open');scrim.classList.add('on');document.body.classList.add('sheet-open');}}
+$('mobL').addEventListener('click',()=>toggleSheet($('left')));
+$('mobR').addEventListener('click',()=>toggleSheet($('right')));
+scrim.addEventListener('click',closeSheets);
+addEventListener('keydown',e=>{if(e.key==='Escape')closeSheets();});
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2400);}
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(resize,100);});
+
+resize();setMode('planet');frame();
+</script>
+</body>
+</html>

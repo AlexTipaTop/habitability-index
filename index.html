@@ -114,6 +114,10 @@ select:focus{border-color:var(--acc)}
 .io .num span{font-size:9px;color:var(--ink3);letter-spacing:1.2px;text-transform:uppercase;margin-top:3px}
 .io .verdict{font-size:12px;color:var(--ink2);line-height:1.5}
 .io .verdict b{color:var(--ink)}
+.limits{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:9px}
+.lim{font-size:9.5px;font-family:var(--mono);font-weight:700;padding:3px 8px;border-radius:6px;
+ background:rgba(255,180,58,.1);border:1px solid rgba(255,180,58,.35);color:#ffd68a}
+.lim.k{background:rgba(95,180,255,.1);border-color:rgba(95,180,255,.35);color:#a9d4ff}
 .cond{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
 .cd{display:flex;align-items:center;gap:9px;padding:8px 11px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--edge);font-size:11.5px}
 .cd i{font-style:normal;font-size:14px}
@@ -135,6 +139,9 @@ select:focus{border-color:var(--acc)}
 .ph .k{font-size:9px;color:var(--ink3);letter-spacing:.4px;text-transform:uppercase}
 .ph .v{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--ink);margin-top:2px;word-break:break-word}
 .ph.hot .v{color:#ff9aa4}.ph.cold .v{color:#a9d4ff}.ph.good .v{color:#8dffc4}
+.explain{margin-top:11px;padding:10px 12px;border-radius:11px;font-size:10.5px;line-height:1.6;color:var(--ink2);
+ background:rgba(95,180,255,.06);border:1px solid rgba(95,180,255,.24)}
+.explain b{color:#a9d4ff}
 
 .zoom{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:45;display:flex;gap:6px;align-items:center;
  padding:6px 9px;border-radius:12px;background:rgba(8,13,26,.9);border:1px solid var(--edge);backdrop-filter:blur(12px);transition:opacity .25s}
@@ -172,7 +179,7 @@ select:focus{border-color:var(--acc)}
 
 <header>
   <div class="logo"><div class="dot"></div>
-    <div><h1>Индекс обитаемости</h1><small>конструктор · модель 2.0</small></div>
+    <div><h1>Индекс обитаемости</h1><small>конструктор · модель 2.1</small></div>
   </div>
   <div class="tabs">
     <button class="tab on" data-m="planet" style="--tc:var(--life)"><i>🪐</i><span>Планета у звезды</span></button>
@@ -200,10 +207,12 @@ select:focus{border-color:var(--acc)}
       <div class="num"><b id="ioNum">—</b><span>из 100</span></div>
     </div>
     <div class="verdict" id="verdict"></div>
+    <div class="limits" id="limits"></div>
   </div>
   <div class="cond" id="cond"></div>
   <div class="bd"><h5>Вклад критериев</h5><div id="bdRows"></div></div>
   <div class="phys" id="phys"></div>
+  <div class="explain" id="explain"></div>
 </div>
 
 <div class="zoom">
@@ -233,6 +242,7 @@ earth:{n:'Земля',mass:1,rad:1,dist:1,radBase:.5,type:'rocky'},
 mars:{n:'Марс',mass:.107,rad:.53,dist:1.52,radBase:.2,type:'rocky'}};
 const GC=6.674e-11,ME=5.972e24,RE=6.371e6,KICE=2.5,SIG=5.67e-8,G0=9.8;
 const HUES=['#3ee08a','#38d4ff','#5fb4ff','#b487ff','#ffb43a','#ff7ad9','#c8f24a','#ff5f6e','#7ef0d0','#9db1d8'];
+const MOON_CAP=78;
 const num=(v,d)=>{const x=Number(v);return isFinite(x)?x:d;};
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
 const sgn=v=>{const r=Math.round(num(v,0));return r===0?'0':String(r);};
@@ -323,7 +333,7 @@ function chemScore(org){
  if(h2>80)return 15;if(co2>50)return 20;
  const p=mode==='planet'?P.pres:mode==='moon'?M.pres:R.pres;const pp=o2/100*p;
  if(pp>=.13&&pp<=.35)return 100;if(pp>.35&&pp<=.5)return 70;if(pp>.5)return 30;
- if(co2>=1&&co2<=10)return 85;if(ch4>=.1&&ch4<=5)return org>30?85:70;
+ if(co2>=1&&co2<=10)return 85;if(ch4>=.1&&ch4<=8)return org>30?85:70;
  if(co2>.01)return org>30?70:55;return org>30?60:35;}
 const magScore=s=>s<=0?0:s<.01?20:s<.1?50:s<.5?80:100;
 const densPen=(m,r)=>{const d=m/Math.pow(Math.max(r,.001),3);return(d<.15||d>5)?10:0;};
@@ -341,18 +351,28 @@ function ppScore(){const atm=mode==='planet'?P.atm:M.atm;if(!atm)return 0;
 const gravScore=g=>g>=.8&&g<=1.3?100:g>=.5&&g<.8||g>1.3&&g<=1.8?85:g>=.25&&g<.5||g>1.8&&g<=2.5?70:g>=.1&&g<.25?40:15;
 function orbitScore(d,h){if(d>=h.i&&d<=h.o){const pos=(d-h.i)/Math.max(h.o-h.i,1e-9);return(pos<.05||pos>.95)?85:100;}
  const dd=d<h.i?h.i-d:d-h.o,rel=dd/Math.max((h.i+h.o)/2,1e-9);return rel<.3?50:rel<.6?30:rel<1?15:5;}
+/* доступность океана: толстая корка резко снижает доступ */
+const iceAccess=km=>km<=0?100:km<=10?85:km<=25?75:km<=50?60:km<=100?45:km<=150?30:20;
+/* размер тела: удержание тепла и атмосферы */
+const moonSize=r=>r>=.35?100:r>=.25?85:r>=.15?65:r>=.08?45:r>=.05?35:30;
+/* атмосферный балл спутника: давление × пригодность состава */
+function moonAtm(){if(!M.atm)return 0;
+ const base=M.pres>=.5?100:M.pres>=.05?70:M.pres>=.001?40:20;
+ const n=norm(M.g),pp=(n.O2||0)/100*M.pres;
+ const comp=(pp>=.13&&pp<=.35)?1:.6;
+ return base*comp;}
 
 function calcIO(){
  const type=mode==='planet'?P.type:mode==='moon'?M.type:R.type;
  const gg=mode==='planet'?P.mass/Math.pow(Math.max(P.rad,.001),2)*G0
         :mode==='moon'?M.mass/Math.pow(Math.max(M.rad,.001),2)*G0
         :R.mass/Math.pow(Math.max(R.rad,.001),2)*G0;
- if(type==='gas')return{io:0,sc:[],Ts:null,Tsub:null,ocean:false,sub:false,pen:0,bon:0,K:1,gate:null,gas:true,org:0,dz:0,
+ if(type==='gas')return{io:0,sc:[],Ts:null,Tsub:null,ocean:false,sub:false,pen:0,bon:0,K:1,Kbio:1,cap:100,gate:null,gas:true,org:0,dz:0,
    phys:{Ts:null,Tsub:null,hz:null,ins:0,g:gg,F:0,pp:0,inHZ:false,side:0}};
  const st=oceanState();const dz=dose();
  const Ts=mode==='rogue'?roguePhys().Ts:rawTs().Ts;
  const org=organics(st,Ts,dz);
- let sc=[],pen=0,bon=0,phys={};
+ let sc=[],pen=0,bon=0,phys={},Kbio=1,cap=100;
  if(mode==='planet'){
   const raw=rawTs();const h=hz(raw.L,raw.t,raw.m);const ins=raw.L/Math.max(raw.d*raw.d,1e-9);
   sc=[['Жидкая вода',.18,st.ocean?(st.sub?70:100):0],['Температура',.16,tempScore(Ts)],['Орбита и инсоляция',.14,orbitScore(P.dist,h)],
@@ -364,26 +384,29 @@ function calcIO(){
   pen+=densPen(P.mass,P.rad);
   const lt=STAR[P.star].life;if(lt<.01)pen+=50;else if(lt<.1)pen+=30;else if(lt<1)pen+=15;else if(lt<3)pen+=5;
   phys={Ts,Tsub:st.Tsub,hz:h,ins,g:gg,F:0,pp:(norm(P.g).O2||0)/100*(P.atm?P.pres:0),
-   inHZ:P.dist>=h.i&&P.dist<=h.o,side:P.dist<h.i?-1:(P.dist>h.o?1:0),d:P.dist};
+   inHZ:P.dist>=h.i&&P.dist<=h.o,side:P.dist<h.i?-1:(P.dist>h.o?1:0)};
  }else if(mode==='moon'){
   const raw=rawTs();const h=hz(raw.L,raw.t,raw.m);const ins=raw.L/Math.max(raw.d*raw.d,1e-9);
   const F=moonHeat();
   const tidalScore=F>500?5:F>200?55:F>=10?100:F>=2?70:F>=.5?45:M.intHeat>0?30:8;
-  const radScore=(st.ocean&&st.sub)?100:dz<1?100:dz<10?75:dz<100?45:dz<1000?20:5;
-  const accScore=M.ice<=0?100:M.ice<=10?90:M.ice<=25?80:M.ice<=50?65:M.ice<=100?50:M.ice<=150?35:25;
-  const sizeScore=(M.rad>=.35?100:M.rad>=.2?80:M.rad>=.1?60:M.rad>=.05?40:25)*(densPen(M.mass,M.rad)?.6:1);
+  const shielded=st.ocean&&st.sub;
+  const radScore=shielded?90:dz<1?100:dz<10?75:dz<100?45:dz<1000?20:5;
+  const accScore=iceAccess(M.ice);
+  const sizeScore=moonSize(M.rad)*(densPen(M.mass,M.rad)?.6:1);
   const starScore=STAR[M.star].score*(ins>=.3?1:ins>=.1?.7:ins>=.03?.45:.25);
-  const atmScore=!M.atm?0:M.pres>=.5?100:M.pres>=.05?70:M.pres>=.001?40:20;
   const stabScore=M.res&&M.ecc<=.1?100:M.ecc<=.05?85:M.ecc<=.15?65:35;
   sc=[['Подлёдный океан',.22,st.ocean?(st.sub?85:100):0],['Приливной разогрев',.20,tidalScore],
    ['Радиационная защита',.12,radScore],['Химия и органика',.10,chemScore(org)],['Доступность океана',.10,st.ocean?accScore:0],
-   ['Размер и масса',.08,sizeScore],['Звезда системы',.06,starScore],['Атмосфера',.06,atmScore],['Стабильность орбиты',.06,stabScore]];
-  if(st.ocean)bon=F>=10?10+Math.min(10,(F-10)*.2):F>=3?8:5;
-  if(!(st.ocean&&st.sub))pen+=dz>1000?20:dz>100?10:dz>10?5:0;
+   ['Размер и масса',.08,sizeScore],['Звезда системы',.06,starScore],['Атмосфера',.06,moonAtm()],['Стабильность орбиты',.06,stabScore]];
+  if(!shielded)pen+=dz>1000?20:dz>100?10:dz>10?5:0;
   pen+=densPen(M.mass,M.rad);
   if(M.ecc>.2)pen+=Math.round((M.ecc-.2)*40);
+  if(shielded){
+   Kbio=clamp(.72+.20*Math.min(1,F/50)+.10*Math.min(1,M.rad/.35),.72,1);
+   cap=MOON_CAP;
+  }
   phys={Ts,Tsub:st.Tsub,hz:h,ins,g:gg,F,pp:(norm(M.g).O2||0)/100*(M.atm?M.pres:0),
-   inHZ:M.sun>=h.i&&M.sun<=h.o,side:M.sun<h.i?-1:(M.sun>h.o?1:0),d:M.sun};
+   inHZ:M.sun>=h.i&&M.sun<=h.o,side:M.sun<h.i?-1:(M.sun>h.o?1:0)};
  }else{
   const rp=roguePhys();const F=rp.F;
   const heatScore=F>300?100:F>100?80:F>50?70:F>10?60:F>1?40:10;
@@ -399,7 +422,8 @@ function calcIO(){
   if(st.ocean){bon=F>50?10:F>10?8:5;if(R.h2)bon+=3;}
   pen=10;if(!R.atm)pen+=15;if(R.ice>120)pen+=10;if(R.age>10)pen+=5;if(Ts<-250)pen+=5;
   if(!(st.ocean&&st.sub))pen+=dz>1000?20:dz>100?10:dz>10?5:0;
-  phys={Ts,Tsub:st.Tsub,hz:null,ins:0,g:gg,F,pp:0,inHZ:false,side:0,d:0};
+  cap=80;
+  phys={Ts,Tsub:st.Tsub,hz:null,ins:0,g:gg,F,pp:0,inHZ:false,side:0};
  }
  let tot=sc.reduce((a,c)=>a+c[1]*c[2],0)+bon-pen;
  let gate=null;
@@ -408,8 +432,8 @@ function calcIO(){
   gate=noAtm?10:25;tot=Math.min(tot,gate);}
  let K=1;
  if(!st.sub){if(Ts>100)K=Math.max(0,1-(Ts-100)/150);else if(Ts<0)K=Math.max(0,1+Ts/120);}
- const io=Math.round(clamp(tot*K,0,mode==='rogue'?80:100));
- return{io,sc,Ts,Tsub:st.Tsub,ocean:st.ocean,sub:st.sub,pen,bon,K,gate,gas:false,phys,org,dz};
+ const io=Math.round(clamp(tot*K*Kbio,0,cap));
+ return{io,sc,Ts,Tsub:st.Tsub,ocean:st.ocean,sub:st.sub,pen,bon,K,Kbio,cap,gate,gas:false,phys,org,dz};
 }
 
 /* ===== ПРЕСЕТЫ ===== */
@@ -571,7 +595,8 @@ left.addEventListener('change',handleCtl);
 left.addEventListener('click',e=>{
  const b=e.target.closest('.pre');if(!b)return;
  applyPreset(mode,b.dataset.p);activePreset=b.dataset.p;
- buildLeft();refresh();toast('Пресет: '+PRE_NAMES[mode][b.dataset.p]);
+ buildLeft();refresh();
+ toast(PRE_NAMES[mode][b.dataset.p]+' · ИО '+cache.io);
 });
 function buildLeft(){
  const scroll=left.scrollTop;defineFields();
@@ -604,7 +629,8 @@ function buildLeft(){
    row('rad','Радиус, R⊕')+row('mass','Масса, M⊕')+row('mag','Магнитное поле, земных')+row('ice','Ледяная корка, км')+
    swRow('mAnti','Антифриз (соли, аммиак)')+'</div>';
   h+='<div class="grp"><h4>Атмосфера</h4>'+swRow('mAtm','Есть атмосфера')+
-   '<div id="mAtmBox" style="display:'+(M.atm?'block':'none')+'">'+row('pres','Давление, атм')+gasBlock('m',['N2','O2','CO2','CH4','H2','H2O'])+'</div></div>';
+   '<div id="mAtmBox" style="display:'+(M.atm?'block':'none')+'">'+row('pres','Давление, атм')+gasBlock('m',['N2','O2','CO2','CH4','H2','H2O'])+'</div>'+
+   '<div class="hint">Подлёдный океан не получает свет звезды: продуктивность биосферы ограничена химической энергией, поэтому действует множитель K_био и потолок 78 баллов.</div></div>';
  }else{
   h+='<div class="grp"><h4>Тело</h4>'+
    selRow('rType','Тип',[['rocky','Каменистая'],['ice','Ледяная'],['ocean','Океаническая'],['gas','Газовый карлик']])+
@@ -632,13 +658,18 @@ function refresh(){
  let v;
  if(c.gas)v='<b>Газовый гигант.</b> Твёрдой поверхности нет — белковая жизнь невозможна.';
  else if(c.io>=95&&inZ)v='<b>Эталонные условия.</b> Оптимум по всем критериям.';
- else if(c.io>=80)v='<b>Высокий потенциал биосферы.</b> '+(inZ?'Условия близки к эталонным.':'Орбита вне зоны обитаемости — климат на пределе.');
- else if(c.io>=50)v='<b>Умеренный потенциал.</b> Жизнь возможна в ограниченных нишах.';
+ else if(c.io>=70)v='<b>Высокий потенциал биосферы.</b> '+(c.sub?'Подлёдный океан: жизнь вероятна, но продуктивность ограничена.':(inZ?'Условия близки к эталонным.':'Орбита вне зоны обитаемости.'));
+ else if(c.io>=45)v='<b>Умеренный потенциал.</b> Жизнь возможна в ограниченных нишах.';
  else if(c.io>=20)v='<b>Низкий потенциал.</b> Отдельные экстремальные ниши.';
  else v='<b>Практически непригоден.</b>';
- if(c.gate!==null)v+=' <span style="color:var(--amber)">Нет океана → потолок '+c.gate+'.</span>';
- if(c.K<1)v+=' <span style="color:var(--red)">Экстремальная поверхность ×'+c.K.toFixed(2)+'.</span>';
  $('verdict').innerHTML=v;
+ const lim=[];
+ if(c.gate!==null)lim.push('<span class="lim">нет океана → ≤'+c.gate+'</span>');
+ if(c.K<1)lim.push('<span class="lim">K_пов ×'+c.K.toFixed(2)+'</span>');
+ if(c.Kbio<1)lim.push('<span class="lim k">K_био ×'+c.Kbio.toFixed(2)+'</span>');
+ if(c.cap<100)lim.push('<span class="lim">потолок '+c.cap+'</span>');
+ if(c.pen>0)lim.push('<span class="lim">штраф −'+sgn(c.pen)+'</span>');
+ $('limits').innerHTML=lim.join('');
  const wt=c.gas?'—':c.ocean?(c.sub?'подлёдный'+(c.Tsub!==null?' '+(c.Tsub>0?'+':'')+c.Tsub+'°C':''):'поверхностный'):'нет';
  $('cond').innerHTML=
   '<div class="cd '+(c.ocean?'ok':'no')+'"><i>💧</i><span class="k">Жидкая вода</span><span class="v">'+wt+'</span></div>'+
@@ -656,9 +687,19 @@ function refresh(){
   ['Инсоляция',p.ins?(p.ins>=1000?Math.round(p.ins):p.ins.toFixed(3))+' S⊕':'—',''],
   ['Зона обитаемости',p.hz?p.hz.i.toFixed(2)+'–'+p.hz.o.toFixed(2)+' а.е.':'—',''],
   ['Положение',posTxt,posCls],
-  ['Приливной поток',p.F?(p.F>=1?Math.round(p.F):p.F.toFixed(2))+' мВт':'—',''],
-  ['Штраф / бонус','−'+sgn(c.pen)+' / +'+sgn(c.bon),'']];
+  ['Тепловой поток',p.F?(p.F>=1?Math.round(p.F):p.F.toFixed(2))+' мВт/м²':'—',''],
+  ['Множители',c.K.toFixed(2)+' × '+c.Kbio.toFixed(2),'']];
  $('phys').innerHTML=items.map(i=>'<div class="ph '+i[2]+'"><div class="k">'+i[0]+'</div><div class="v">'+i[1]+'</div></div>').join('');
+ if(mode==='moon'&&c.sub){
+  $('explain').style.display='block';
+  $('explain').innerHTML='<b>Почему не 90+.</b> Океан под '+fmt(M.ice,0)+' км льда лишён света: первичная продукция идёт только на химической энергии. Поток '+fmt(p.F,1)+' мВт/м² против '+Math.round(1361e3*Math.max(p.ins,.001))+' мВт/м² солнечной энергии у Земли. Множитель <b>K_био = '+c.Kbio.toFixed(2)+'</b> и потолок <b>'+MOON_CAP+'</b> отражают эту ограниченность.';
+ }else if(mode==='moon'&&!c.ocean){
+  $('explain').style.display='block';
+  $('explain').innerHTML='<b>Океана нет.</b> При потоке '+fmt(p.F,2)+' мВт/м² и корке '+fmt(M.ice,0)+' км температура на дне льда не достигает '+(M.anti?'250':'265')+' K. Индекс ограничен потолком '+c.gate+' баллов.';
+ }else if(mode==='rogue'){
+  $('explain').style.display='block';
+  $('explain').innerHTML='<b>Потолок 80.</b> Без звезды невозможен фотосинтез — основа продуктивной биосферы. Хемосинтез на внутреннем тепле поддерживает жизнь, но с ограниченной биомассой.';
+ }else $('explain').style.display='none';
 }
 
 /* ===== СЦЕНА ===== */
@@ -725,20 +766,17 @@ function paintSat(s,r,col,light){cx2.beginPath();cx2.arc(s.x,s.y,r,0,6.283);cx2.
  if(light!==null){const tg=cx2.createLinearGradient(s.x-Math.cos(light)*r,s.y-Math.sin(light)*r,s.x+Math.cos(light)*r,s.y+Math.sin(light)*r);
   tg.addColorStop(0,'rgba(0,0,0,0)');tg.addColorStop(1,'rgba(0,0,0,.6)');cx2.beginPath();cx2.arc(s.x,s.y,r,0,6.283);cx2.fillStyle=tg;cx2.fill();}}
 const placed=[];
-function label(txt,x,y,col,vp,size){
- cx2.font='600 '+(size||10)+'px Segoe UI';cx2.textAlign='center';
- const w=cx2.measureText(txt).width,h=(size||10)+5;
+function label(txt,x,y,col,vp){
+ cx2.font='600 10px Segoe UI';cx2.textAlign='center';
+ const w=cx2.measureText(txt).width,h=15;
  let cx=clamp(x,vp.left+w/2+8,vp.right-w/2-8),cy=y;
- for(let k=0;k<6;k++){
-  let hit=false;
+ for(let k=0;k<6;k++){let hit=false;
   for(const b of placed){if(Math.abs(cx-b.x)<(w+b.w)/2+6&&Math.abs(cy-b.y)<h){cy=b.y+h+3;hit=true;}}
-  if(!hit)break;
- }
+  if(!hit)break;}
  placed.push({x:cx,y:cy,w});
  cx2.fillStyle='rgba(4,8,16,.62)';
- cx2.beginPath();
  const rx=cx-w/2-6,ry=cy-h+2,rw=w+12,rh=h+3,rad=5;
- cx2.moveTo(rx+rad,ry);cx2.arcTo(rx+rw,ry,rx+rw,ry+rh,rad);cx2.arcTo(rx+rw,ry+rh,rx,ry+rh,rad);
+ cx2.beginPath();cx2.moveTo(rx+rad,ry);cx2.arcTo(rx+rw,ry,rx+rw,ry+rh,rad);cx2.arcTo(rx+rw,ry+rh,rx,ry+rh,rad);
  cx2.arcTo(rx,ry+rh,rx,ry,rad);cx2.arcTo(rx,ry,rx+rw,ry,rad);cx2.closePath();cx2.fill();
  cx2.fillStyle=col;cx2.fillText(txt,cx,cy);cx2.textAlign='left';}
 function drawStar(x,y,r,t,m,L,vp){const d=STAR[t];
@@ -763,8 +801,7 @@ function legend(vp){
  cx2.font='600 9.5px Segoe UI';cx2.textAlign='left';
  let x=vp.left+16;const y=H-20;
  items.forEach(it=>{
-  cx2.globalAlpha=.75;cx2.fillStyle=it[0];
-  cx2.beginPath();cx2.arc(x+4,y-3,3.5,0,6.283);cx2.fill();
+  cx2.globalAlpha=.75;cx2.fillStyle=it[0];cx2.beginPath();cx2.arc(x+4,y-3,3.5,0,6.283);cx2.fill();
   cx2.globalAlpha=.6;cx2.fillStyle='#9db1d8';cx2.fillText(it[1],x+13,y);
   x+=cx2.measureText(it[1]).width+30;});
  cx2.globalAlpha=1;}
@@ -828,15 +865,14 @@ function frame(){
   const a=rPl,b=a*Math.sqrt(Math.max(.01,1-ecc*ecc));
   if(a<vp.avail*3){
    const inZ=c.phys.inHZ,side=c.phys.side;
-   const orbitCol=inZ?'rgba(62,224,138,.34)':(side<0?'rgba(255,95,110,.34)':'rgba(95,180,255,.34)');
    cx2.beginPath();cx2.ellipse(cxp-a*ecc,cyp,a,b,0,0,6.283);
-   cx2.strokeStyle=orbitCol;cx2.lineWidth=1.2;cx2.stroke();
+   cx2.strokeStyle=inZ?'rgba(62,224,138,.32)':(side<0?'rgba(255,95,110,.34)':'rgba(95,180,255,.34)');
+   cx2.lineWidth=1.2;cx2.stroke();
    const trailCol=inZ?'#3ee08a':(side<0?'#ff5f6e':'#5fb4ff');
    for(let i=1;i<=14;i++){
     const aa=anom-i*.045,rr2=a*(1-ecc*ecc)/(1+ecc*Math.cos(aa));
-    const tx=cxp+Math.cos(aa)*rr2,ty=cyp+Math.sin(aa)*rr2;
     cx2.globalAlpha=(1-i/14)*.32;cx2.fillStyle=trailCol;
-    cx2.beginPath();cx2.arc(tx,ty,1.6,0,6.283);cx2.fill();}
+    cx2.beginPath();cx2.arc(cxp+Math.cos(aa)*rr2,cyp+Math.sin(aa)*rr2,1.6,0,6.283);cx2.fill();}
    cx2.globalAlpha=1;
    const rr=a*(1-ecc*ecc)/(1+ecc*Math.cos(anom)),x=cxp+Math.cos(anom)*rr,y=cyp+Math.sin(anom)*rr;
    const light=Math.atan2(y-cyp,x-cxp);
@@ -845,15 +881,15 @@ function frame(){
     const hh=host();
     const hr=clamp(.13*rPl*Math.pow((hh.rad||5)/11,.35),5,Math.max(6,.30*guardStar));
     const orb=Math.min(hr*2.2+14*cam.z,distNow*.5);
-    const inc=.32,s=satPos(x,y,orb,inc,anim*2.2);
-    cx2.beginPath();cx2.ellipse(x,y,orb,orb*Math.sin(inc),0,0,6.283);cx2.strokeStyle='rgba(255,255,255,.18)';cx2.setLineDash([3,4]);cx2.stroke();cx2.setLineDash([]);
+    const s=satPos(x,y,orb,.32,anim*2.2);
+    cx2.beginPath();cx2.ellipse(x,y,orb,orb*Math.sin(.32),0,0,6.283);cx2.strokeStyle='rgba(255,255,255,.18)';cx2.setLineDash([3,4]);cx2.stroke();cx2.setLineDash([]);
     const lr=clamp(hr*.30*Math.pow(M.rad/.245,.3),2.5,hr*.5);
     if(s.behind)paintSat(s,lr,'#cfe0ee',light);
     drawBody(x,y,hr,hh.type==='rocky'?'rocky':hh.type==='ice'?'ice':'gas',null,false,1,{},light,7,hh.type==='gas');
     if(M.host==='saturn'){cx2.strokeStyle='rgba(220,200,160,.4)';cx2.lineWidth=hr*.12;cx2.beginPath();cx2.ellipse(x,y,hr*1.8,hr*.5,.3,0,6.283);cx2.stroke();}
     if(!s.behind)drawBody(s.x,s.y,lr,M.type,c.Ts,M.atm,M.pres,M.g,light,99,false);
-    const txt=hh.n+' · '+fmt(M.dist,0)+' тыс. км · '+fmt(d,2)+' а.е. · '+(inZ?'в зоне':(side<0?'жарко':'холодно'));
-    label(txt,x,y+hr+18,inZ?'rgba(62,224,138,.95)':(side<0?'rgba(255,140,150,.95)':'rgba(150,205,255,.95)'),vp);
+    label(hh.n+' · '+fmt(M.dist,0)+' тыс. км · '+fmt(d,2)+' а.е. · '+(inZ?'в зоне':(side<0?'жарко':'холодно')),x,y+hr+18,
+      inZ?'rgba(62,224,138,.95)':(side<0?'rgba(255,140,150,.95)':'rgba(150,205,255,.95)'),vp);
    }else{
     const r=clamp(.075*rPl*Math.pow(Math.max(P.rad,.04),.35),3,Math.max(4,.22*guardBody));
     const orb=Math.min(r*2.6+13*cam.z,distNow*.45);
@@ -862,8 +898,8 @@ function frame(){
      if(s.behind)paintSat(s,Math.max(2,r*.24),'#c0c0c0',light);}
     drawBody(x,y,r,P.type,c.Ts,P.atm,P.pres,P.g,light,11,P.type==='gas');
     if(s&&!s.behind)paintSat(s,Math.max(2,r*.24),'#c0c0c0',light);
-    const txt=fmt(d,3)+' а.е. · '+(inZ?'в зоне обитаемости':(side<0?'слишком жарко':'слишком холодно'));
-    label(txt,x,y+r+18,inZ?'rgba(62,224,138,.95)':(side<0?'rgba(255,140,150,.95)':'rgba(150,205,255,.95)'),vp);
+    label(fmt(d,3)+' а.е. · '+(inZ?'в зоне обитаемости':(side<0?'слишком жарко':'слишком холодно')),x,y+r+18,
+      inZ?'rgba(62,224,138,.95)':(side<0?'rgba(255,140,150,.95)':'rgba(150,205,255,.95)'),vp);
    }
    const dTh=.006*Math.pow(1+ecc*Math.cos(anom),2)/Math.pow(Math.max(.01,1-ecc*ecc),1.5);
    anom=(anom+Math.min(.05,dTh))%(Math.PI*2);
